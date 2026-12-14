@@ -1,0 +1,35 @@
+{
+  "name": "dsh-boji-tank",
+  "version": "0.2.0",
+  "description": "DeepSeek Harness tools for the BOJI virtual tank training ground",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "training.js",
+    "cordis.patch.yml",
+    "cordis.local.patch.yml",
+    "sample.cel",
+    "benchmark.js",
+    "references.json",
+    "BOJI_BOT_SCRIPTS.md",
+    "BOJI_LICENSE",
+    "DEMO.md"
+  ],
+  "engines": {
+    "node": ">=24.9",
+    "dsh": "0.2.3-alpha.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test test.mjs benchmark.test.mjs",
+    "smoke": "node smoke.mjs"
+  }
+}

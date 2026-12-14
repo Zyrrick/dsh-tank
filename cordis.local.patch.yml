@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-boji-tank-local
+      name: ./index.js
