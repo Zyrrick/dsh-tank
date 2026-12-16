@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { protocol, task, runBenchmark } from './benchmark.js';
+import { protocol, task, referenceProtocol, runBenchmark } from './benchmark.js';
 import { apply } from './index.js';
 const wait = async () => {};
 const args = { source: '{}', modelId: 'example-model-snapshot' };
@@ -9,7 +9,7 @@ const complete = opponent => ({ opponent, status: 'complete', counts: { win: 2, 
 test('registers DSH benchmark tools', () => {
   const names = [];
   apply({ tools: { register: t => names.push(t.name) } });
-  assert.deepEqual(names, ['tank_rules','tank_trial','tank_benchmark_spec','tank_benchmark']);
+  assert.deepEqual(names, ['tank_rules','tank_trial','tank_benchmark_spec','tank_benchmark','tank_agent_prepare','tank_agent_preview','tank_agent_train','tank_agent_freeze']);
 });
 test('runs exact same source and fixture sequentially and no fabricated reference', async () => {
   const requested = [];
@@ -21,7 +21,7 @@ test('runs exact same source and fixture sequentially and no fabricated referenc
     await Promise.resolve();
     running = false;
     return complete(a.opponent);
-  }}, args, undefined, { wait });
+  }}, args, undefined, { wait, references: [] });
   assert.equal(output.status, 'complete');
   assert.equal(output.reference.status, 'no_reference');
   assert.deepEqual(requested, protocol.opponents.map(opponent => ({ source:'{}', opponent, seed:1729, maps:2 })));
@@ -41,14 +41,15 @@ test('transport error preserves earlier rounds but makes no comparison', async (
   assert.equal(out.rows.length, 1);
   assert.equal(out.blockedAt, 'normal');
 });
-test('exact reference reports a percentage-point difference and rejects mismatched protocol', async () => {
+test('same-model shows both results without a confirmed delta and rejects API-only baselines', async () => {
   const ref = { modelId: args.modelId, protocol: protocol.id, engineCommit: protocol.engineCommit,
     taskSha256: createHash('sha256').update(task).digest('hex'), measuredOn:'test fixture', attempts:2,
-    settings:{temperature:0}, counts: Object.fromEntries(protocol.opponents.map(o => [o,[6,1,1]])) };
+    settings:{protocol:referenceProtocol,entrypoint:'dsh headless'}, counts: Object.fromEntries(protocol.opponents.map(o => [o,[6,1,1]])) };
   const client = { trial: async a => complete(a.opponent) };
-  const out = await runBenchmark(client, args, undefined, {wait, references:[ref,{...ref, protocol:'other'}]});
+  const out = await runBenchmark(client, args, undefined, {wait, references:[ref,{...ref, protocol:'other'}, {...ref, settings:{temperature:0}}]});
   assert.equal(out.reference.rows.length, 1);
-  assert.equal(out.reference.rows[0].opponents.hard.winRateDifferencePoints, -25);
+  assert.equal(out.reference.status, 'settings_unverified');
+  assert.deepEqual(out.reference.rows[0].opponents.hard,{historical:{win:6,loss:1,draw:1},current:{win:2,loss:1,draw:1}});
 });
 test('compile rejection is a script error and has no measured rounds', async () => {
   const out = await runBenchmark({trial: async () => {
@@ -57,4 +58,17 @@ test('compile rejection is a script error and has no measured rounds', async () 
   assert.equal(out.status, 'script_error');
   assert.deepEqual(out.rows, []);
   assert.equal(out.blockedAt, 'easy');
+});
+test('shows the recorded reference catalog separately from a same-model comparison', async () => {
+  const refs = [{
+    modelId:'other-model', protocol:protocol.id, engineCommit:protocol.engineCommit,
+    taskSha256:createHash('sha256').update(task).digest('hex'), measuredOn:'test fixture',
+    attempts:1,totalAttempts:3,settings:{protocol:referenceProtocol,entrypoint:'dsh headless'},
+    counts:Object.fromEntries(protocol.opponents.map(o=>[o,[2,1,1]]))
+  }];
+  const out=await runBenchmark({trial:async a=>complete(a.opponent)},args,undefined,{wait,references:refs});
+  assert.equal(out.reference.status,'no_reference');
+  assert.equal(out.referenceCatalog[0].sameModel,false);
+  assert.equal(out.referenceCatalog[0].totalAttempts,3);
+  assert.deepEqual(out.referenceCatalog[0].counts.easy,{win:2,loss:1,draw:1});
 });

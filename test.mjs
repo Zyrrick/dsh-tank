@@ -29,7 +29,7 @@ test('uses only the local training endpoint, swaps starts, and returns a bounded
 test('registers trial and benchmark DSH tools; rules are available without network', async () => {
   const registered = [];
   apply({ tools: { register: tool => registered.push(tool) } });
-  assert.deepEqual(registered.map(t => t.name), ['tank_rules', 'tank_trial', 'tank_benchmark_spec', 'tank_benchmark']);
+  assert.deepEqual(registered.map(t => t.name), ['tank_rules', 'tank_trial', 'tank_benchmark_spec', 'tank_benchmark', 'tank_agent_prepare', 'tank_agent_preview', 'tank_agent_train', 'tank_agent_freeze']);
   assert.deepEqual(JSON.parse(await registered[0].execute()).opponents, ['dumb', 'easy', 'normal', 'hard']);
   const trial = makeTools(withSend(async () => reply(report())))[1];
   assert.equal(JSON.parse(await trial.execute(opts)).maps, 1);

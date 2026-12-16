@@ -8,7 +8,7 @@ const safeText = (v, max = 240) => typeof v === 'string'
   : '';
 const integer = (v, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= min && v <= max;
 
-function baseURL(value) {
+export function baseURL(value) {
   let url;
   try { url = new URL(value ?? 'http://127.0.0.1:8080'); }
   catch { throw new Error('DSH_BOJI_TANK_URL 必须是本机服务地址，例如 http://127.0.0.1:8080。'); }
@@ -18,17 +18,17 @@ function baseURL(value) {
   return url;
 }
 
-function input(args) {
+function input(args, maxMaps = mapMax) {
   const { source, opponent = 'easy', seed, maps = 1 } = args ?? {};
   if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source) > sourceMax)
     throw new Error('请提供非空 CEL 源码（最多 32768 个 UTF-8 字节）。');
   if (!opponents.includes(opponent)) throw new Error('未知陪练难度。请先调用 tank_rules。');
-  if (!integer(maps, 1, mapMax)) throw new Error('演示插件每次允许 1 至 3 张地图。');
+  if (!integer(maps, 1, maxMaps)) throw new Error('每次允许 1 至 ' + maxMaps + ' 张地图。');
   if (seed !== undefined && !integer(seed, 1, seedMax)) throw new Error('地图种子须为 1 至 2147483646 的整数。');
   return { source, opponent, maps, ...(seed === undefined ? {} : { seed }) };
 }
 
-async function bodyJSON(res) {
+export async function bodyJSON(res) {
   const reader = res.body?.getReader();
   if (!reader) throw new Error('训练场未返回 JSON。');
   const decoder = new TextDecoder();
@@ -80,10 +80,10 @@ function summary(report, request) {
 
 export function createTrainingClient({ environment = process.env, send = fetch } = {}) {
   return {
-    async trial(args, signal) {
-      const payload = input(args);
+    async trial(args, signal, { maxMaps = mapMax } = {}) {
+      const payload = input(args, maxMaps);
       const target = new URL(endpoint, baseURL(environment.DSH_BOJI_TANK_URL));
-      const deadline = AbortSignal.timeout(22_000);
+      const deadline = AbortSignal.timeout(Math.max(22_000, payload.maps * 6_000 + 4_000));
       const combined = signal ? AbortSignal.any([deadline, signal]) : deadline;
       try {
         combined.throwIfAborted();
