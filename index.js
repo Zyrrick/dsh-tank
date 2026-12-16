@@ -4,7 +4,7 @@ import { makePrepTools } from './prep.js';
 import { makeBenchmarkTools } from './benchmark.js';
 import { baseURL, createTrainingClient, makeTools } from './training.js';
 
-export const name = 'dsh-boji-tank';
+export const name = 'dsh-tank';
 export const inject = ['tools'];
 
 export function apply(ctx) {

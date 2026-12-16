@@ -9,11 +9,11 @@
 
    ```sh
    npm pack
-   dsh plugin --profile web add "$PWD/dsh-boji-tank-0.3.0.tgz"
+   dsh plugin --profile web add "$PWD/dsh-tank-0.3.0.tgz"
    DSH_BOJI_TANK_URL=http://127.0.0.1:8080 dsh web
    ```
 
-   用干净的 Web profile 测试，避免旧版同名工具。只允许数字回环 HTTP 地址；插件不需要 BOJI 登录，也不读取模型密钥。
+   用干净的 Web profile 测试。如果已有旧名字 `dsh-boji-tank` 的安装，先在插件管理中移除旧版，不要并装两个会注册同名工具的版本。只允许数字回环 HTTP 地址；插件不需要 BOJI 登录，也不读取模型密钥。
 3. 课堂优先用下方的官方准备模式。需要复现旧首稿分数时，在 DSH Web 里输入：
 
    > 测一下当前接入的模型。先用 tank_benchmark_spec 读取固定任务和随包的 CEL 指南，按任务独立生成一次 CEL 策略，不试跑、不修改，然后调用 tank_benchmark 一次。只在能确认准确模型 ID 时填写 modelId。逐档展示胜负平、错误和参考差距；没测过的参考说“暂无参考”。

@@ -1,5 +1,5 @@
 {
-  "name": "dsh-boji-tank",
+  "name": "dsh-tank",
   "version": "0.3.0",
   "description": "DeepSeek Harness tools for the BOJI virtual tank training ground",
   "private": true,

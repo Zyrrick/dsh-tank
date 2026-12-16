@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({id:'dsh-boji-tank',factory:require=>{
+window.__ModuleLoader__.load({id:'dsh-tank',factory:require=>{
   const React=require('react');
   const e=React.createElement, kind='boji-tank';
   const card={border:'1px solid #30415c',borderRadius:12,padding:12,margin:'12px 0',background:'#172436'};
