@@ -1,6 +1,6 @@
 {
   "name": "dsh-tank",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "DeepSeek Harness tools for the BOJI virtual tank training ground",
   "private": true,
   "license": "MIT",

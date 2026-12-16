@@ -27,5 +27,34 @@
     "measuredOn": "2026-12-14",
     "dshVersion": "0.2.3-alpha.3",
     "engineCommit": "734d98d52493a143482bd3aeefb918cd7a8d2ddc"
+  },
+  {
+    "modelId": "gpt-6.2-astra",
+    "protocol": "boji-agent-preparation-v1",
+    "sourceSha256": "627114382ba8387fcd6ac7e0635c7df9fa8d05fe3dc3393701d178c87f2d8f72",
+    "previewCalls": 4,
+    "trainingCalls": 6,
+    "heldOutSeed": 31013,
+    "samples": 1,
+    "counts": {
+      "easy": [
+        4,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        4,
+        0
+      ],
+      "hard": [
+        1,
+        3,
+        0
+      ]
+    },
+    "measuredOn": "2026-12-16",
+    "dshVersion": "0.2.3-alpha.3",
+    "engineCommit": "734d98d52493a143482bd3aeefb918cd7a8d2ddc"
   }
 ]
