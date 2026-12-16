@@ -40,3 +40,24 @@ test('browser registers the tab and host registers protected same-origin resourc
   }});
   assert.deepEqual(routes.map(r=>[r.path,r.auth]),[['/api/boji-plugin/dashboard','required'],['/api/boji-plugin/replay','required']]);
 });
+
+test('Web panel compares only complete results against same model, protocol and held-out maps',()=>{
+  let mod,Panel;
+  const prior={modelId:'test-model',protocol:preparationProtocol,heldOutSeed:31013,samples:1,counts:{easy:[1,2,1]}};
+  const report={modelId:'test-model',protocol:preparationProtocol,heldOutSeed:31013,status:'complete',
+    rows:[{opponent:'easy',counts:{win:2,loss:2,draw:0,error:0}}]};
+  const data={result:report,prepared:[prior]};
+  const React={createElement:(type,props,...children)=>({type,props,children}),Fragment:'fragment',
+    useState:v=>[v===null?data:v,()=>{}],useEffect(){}};
+  vm.runInNewContext(fs.readFileSync(new URL('./client.js',import.meta.url),'utf8'),{
+    window:{__ModuleLoader__:{load(v){mod=v;}}}
+  });
+  mod.factory(()=>React).apply({effect:f=>f(),sidebarRightTabs:{register(){}},
+    slots:{inject:(_n,f)=>f(),register:(_d,p)=>{Panel=p;}}});
+  const scan=x=>[x,...(x?.children??[]).flatMap(scan)];
+  const comparison=scan(Panel()).find(x=>typeof x?.type==='function'&&x.type.name==='SameModelReference').type;
+  assert.ok(JSON.stringify(comparison({run:report,catalog:[prior]})).includes('+25 个百分点'));
+  for(const alt of [{status:'invalid'},{modelId:'another'},{heldOutSeed:31014},{protocol:'other'}]){
+    assert.equal(comparison({run:{...report,...alt},catalog:[prior]}),null);
+  }
+});

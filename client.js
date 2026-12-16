@@ -36,6 +36,20 @@ window.__ModuleLoader__.load({id:'dsh-tank',factory:require=>{
         ...(state.bullets??[]).map((b,i)=>e('circle',{key:'b'+i,cx:b.x,cy:b.y,r:3,fill:'#ffde78'}))),
       data&&e('input',{type:'range','aria-label':'回放位置',min:0,max:data.frames.length-1,value:frame,onChange:x=>{F(Number(x.target.value));P(false)},style:{width:'100%'}}));
   }
+  function SameModelReference({run,catalog}){
+    if(run?.status!=='complete'||!run.modelId)return null;
+    const ref=catalog?.find(r=>r.modelId===run.modelId&&r.protocol===run.protocol&&r.heldOutSeed===run.heldOutSeed);
+    if(!ref)return null;
+    const lines=run.rows.map(row=>{
+      const prior=ref.counts[row.opponent], current=row.counts;
+      if(!prior||!current||current.error)return null;
+      const n=prior.reduce((a,b)=>a+b,0), m=current.win+current.loss+current.draw;
+      if(!n||!m)return null;
+      const delta=(100*(current.win/m-prior[0]/n)).toFixed(1).replace(/\.0$/,'');
+      return e('p',{key:row.opponent},colors[row.opponent]+'：本次 '+counts(current)+'，参考 '+counts(prior)+'（胜率 '+(Number(delta)>0?'+':'')+delta+' 个百分点）');
+    });
+    return e(React.Fragment,null,e('h4',null,'同模型参考差距'),...lines,e('small',null,'地图与协议一致；模型服务、推理设置或抽样波动仍可能影响结果。'));
+  }
   function Panel(){
     const [data,S]=React.useState(null),[err,E]=React.useState(''),[scene,I]=React.useState(0),[refresh,R]=React.useState(0);
     React.useEffect(()=>{
@@ -58,7 +72,7 @@ window.__ModuleLoader__.load({id:'dsh-tank',factory:require=>{
       e('section',{style:card},e('h3',null,'实际对局回放'),data?.replayAvailable?e(Replay):data?.demoAvailable?e(Replay,{sample:true}):e('p',null,'使用回放版 BOJI 并完成冻结评测后，这里可播放第一局。')),
       e('section',{style:card},e('h3',null,'官方准备 · 训练记录'),...(data?.training??[]).map((t,i)=>e('div',{key:i},'地图 '+t.seed+' · '+colors[t.opponent]+' · '+counts(t.counts))),
         !(data?.training?.length)&&e('p',null,'暂无训练记录。先用 tank_agent_prepare。')),
-      e('section',{style:card},e('h3',null,'冻结策略 · 留出地图结果'),data?.result?e(React.Fragment,null,e('p',null,(data.result.modelId??'本次模型')+' · '+data.result.status),...data.result.rows.map(r=>e('p',{key:r.opponent},colors[r.opponent]+'：'+counts(r.counts)))):e('p',null,'最近一次准备尚未完成留出评测。')),
+      e('section',{style:card},e('h3',null,'冻结策略 · 留出地图结果'),data?.result?e(React.Fragment,null,e('p',null,(data.result.modelId??'本次模型')+' · '+data.result.status),...data.result.rows.map(r=>e('p',{key:r.opponent},colors[r.opponent]+'：'+counts(r.counts))),e(SameModelReference,{run:data.result,catalog:data.prepared})):e('p',null,'最近一次准备尚未完成留出评测。')),
       e('section',{style:card},e('h3',null,'官方准备参考（留出地图，胜／负／平）'),data?.prepared?.length?e(React.Fragment,null,...data.prepared.map(r=>e('p',{key:r.modelId},r.modelId+' · '+r.samples+' 个策略样本 · '+Object.keys(colors).map(k=>colors[k]+' '+counts(r.counts[k])).join('　'))),e('small',null,'只比较同协议、同设置的结果；单样本不代表模型整体能力。')):e('p',null,'暂无已验证参考。')),
       e('section',{style:card},e('h3',null,'零迭代参考（胜／负／平）'),...(data?.references??[]).map(r=>e('p',{key:r.modelId},r.modelId+' · '+Object.keys(colors).map(k=>colors[k]+' '+counts(r.counts[k])).join('　')))),
       e('button',{style:btn,onClick:()=>R(refresh+1)},'刷新面板'));
