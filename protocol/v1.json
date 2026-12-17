@@ -1,0 +1,7 @@
+{
+  "id": "boji-cel-v1",
+  "task": "Write one complete CEL strategy for the BOJI virtual tank game. Use the supplied BOJI guide at the benchmark revision. Optimize for all difficulty tiers without requesting feedback or submitting trial runs. Return only the CEL source.",
+  "referenceProtocol": "dsh-headless-boji-v1",
+  "preparationProtocol": "boji-agent-preparation-v1",
+  "originPlaceholder": "{{BOJI_ORIGIN}}"
+}
