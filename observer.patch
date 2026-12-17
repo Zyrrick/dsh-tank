@@ -95,7 +95,7 @@ new file mode 100644
 +}
 +
 +func dshReplayContext(ctx context.Context, mapSeed int64, a eliminationTrainingInput) context.Context {
-+	if dir := os.Getenv("BOJI_DSH_REPLAY_DIR"); dir != "" && mapSeed == 31013 && a.Opponent == "easy" {
++	if dir := os.Getenv("DSH_TANK_REPLAY_DIR"); dir != "" && mapSeed == 31013 && a.Opponent == "easy" {
 +		return context.WithValue(ctx, dshReplayKey{}, dshReplayConfig{dir, fmt.Sprintf("%x", sha256.Sum256([]byte(a.Source)))})
 +	}
 +	return ctx

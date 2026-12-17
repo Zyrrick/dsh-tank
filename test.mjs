@@ -41,7 +41,7 @@ test('rejects out-of-bounds inputs and nonlocal addresses before sending', async
     { maps: 4 }, { seed: null }, { seed: 2147483647 }, { opponent: 'custom' }])
     await assert.rejects(withSend(neverSend).trial({ ...opts, ...override }));
   for (const url of ['https://example.invalid', 'http://127.0.0.1/path', 'http://localhost:8080', 'http://user@127.0.0.1'])
-    await assert.rejects(createTrainingClient({ environment: { DSH_BOJI_TANK_URL: url }, send: neverSend }).trial(opts));
+    await assert.rejects(createTrainingClient({ environment: { DSH_TANK_URL: url }, send: neverSend }).trial(opts));
   await assert.rejects(withSend(neverSend).trial(opts, AbortSignal.abort()), /取消/);
 });
 

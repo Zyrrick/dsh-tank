@@ -2,16 +2,18 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 
+import v1 from './protocol/v1.json' with { type: 'json' };
+
 export const protocol = Object.freeze({
-  id: 'boji-cel-v1', engineCommit: '734d98d52493a143482bd3aeefb918cd7a8d2ddc',
+  id: v1.id, engineCommit: '734d98d52493a143482bd3aeefb918cd7a8d2ddc',
   opponents: Object.freeze(['easy', 'normal', 'hard']), seed: 1729, maps: 2,
   generation: 'one strategy per attempt; no trial feedback or revisions; identical strategy guide'
 });
-export const task = 'Write one complete CEL strategy for the BOJI virtual tank game. Use the supplied BOJI guide at the benchmark revision. Optimize for all difficulty tiers without requesting feedback or submitting trial runs. Return only the CEL source.';
+export const task = v1.task;
 const taskSha256 = createHash('sha256').update(task).digest('hex');
-export const referenceProtocol = 'dsh-headless-boji-v1';
-const guide = readFileSync(new URL('./BOJI_BOT_SCRIPTS.md', import.meta.url), 'utf8');
-const reference = JSON.parse(readFileSync(new URL('./references.json', import.meta.url), 'utf8'));
+export const referenceProtocol = v1.referenceProtocol;
+const guide = readFileSync(new URL('./third_party/BOT_SCRIPTS.md', import.meta.url), 'utf8');
+const reference = JSON.parse(readFileSync(new URL('./protocol/references.json', import.meta.url), 'utf8'));
 const fmt = ([win, loss, draw]) => ({win, loss, draw});
 
 function eligibleReferences(refs) {
@@ -54,7 +56,7 @@ export async function runBenchmark(client, { source, modelId } = {}, signal, {
   const protocolInfo = { ...protocol, taskSha256 };
   const sourceSha256 = createHash('sha256').update(source).digest('hex');
   const base = { protocol: protocolInfo, modelId: modelId ?? null, sourceSha256, rows, referenceCatalog: catalog(references, modelId),
-    engineVersionNote: '请使用协议列出的 BOJI commit；训练端点本身不提供版本证明。' };
+    engineVersionNote: '请使用协议指定的游戏服务版本。训练端点不提供版本证明。' };
   for (const opponent of protocol.opponents) {
     try {
       if (rows.length) await wait(5200, undefined, { signal });
@@ -77,13 +79,12 @@ const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 
 export function makeBenchmarkTools(client) {
   return [{
     name: 'tank_benchmark_spec',
-    description: 'Read before benchmarking the current DSH model in the BOJI virtual game. Follow the fixed task, pinned strategy guide and no-revision rule.',
+    description: 'Read the fixed task and CEL guide before evaluating the current model’s first draft. No trial feedback or revisions.',
     parameters: { type: 'object', properties: {}, additionalProperties: false }, output,
-    async execute() { return JSON.stringify({ protocol, task, taskSha256, guide, referenceCatalog: catalog(reference), strategyGuide:
-      'https://github.com/BojiAI/tank/blob/' + protocol.engineCommit + '/docs/BOT_SCRIPTS.md' }, null, 2); }
+    async execute() { return JSON.stringify({ protocol, task, taskSha256, guide, referenceCatalog: catalog(reference), strategyGuide: 'third_party/BOT_SCRIPTS.md' }, null, 2); }
   }, {
     name: 'tank_benchmark',
-    description: 'Evaluate one CEL strategy against three fixed built-in BOJI virtual game bots. Call only once per attempt, after tank_benchmark_spec. Submit your exact DSH model ID if known, never infer it from a nickname. No publishing or ranking.',
+    description: 'Evaluate the model’s unmodified CEL first draft against three fixed opponent levels. Call only once per attempt, after tank_benchmark_spec. Submit your exact DSH model ID if known, never infer it from a nickname. No publishing or ranking.',
     parameters: { type: 'object', properties: { source: { type:'string' }, modelId: { type:'string' } },
       required: ['source'], additionalProperties: false },
     output, timeoutMs: 82_000,

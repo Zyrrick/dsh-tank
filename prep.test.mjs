@@ -34,11 +34,11 @@ test('browser registers the tab and host registers protected same-origin resourc
   const client=module.factory(n=>{assert.equal(n,'react');return {createElement(){}};});
   client.apply({effect:fn=>fn(),sidebarRightTabs:{register:d=>names.push(d.guide[0].title())},
     slots:{inject:(_n,f)=>f(),register:({name,key})=>names.push(name+':'+key)}});
-  assert.deepEqual(names,['BOJI 坦克评测','sidebar.right.pane.tab:boji-tank']);
+  assert.deepEqual(names,['模型能力评测','sidebar.right.pane.tab:dsh-tank']);
   apply({tools:{register(){}},inject:(ns,fn)=>{
     assert.deepEqual(ns,['webServer']);fn({webServer:{register:r=>routes.push(r)}})
   }});
-  assert.deepEqual(routes.map(r=>[r.path,r.auth]),[['/api/boji-plugin/dashboard','required'],['/api/boji-plugin/replay','required']]);
+  assert.deepEqual(routes.map(r=>[r.path,r.auth]),[['/api/tank-plugin/dashboard','required'],['/api/tank-plugin/replay','required']]);
 });
 
 test('Web panel compares only complete results against same model, protocol and held-out maps',()=>{
@@ -60,4 +60,24 @@ test('Web panel compares only complete results against same model, protocol and 
   for(const alt of [{status:'invalid'},{modelId:'another'},{heldOutSeed:31014},{protocol:'other'}]){
     assert.equal(comparison({run:{...report,...alt},catalog:[prior]}),null);
   }
+});
+
+test('preparation uses the selected local service and preserves the recorded holdout sample',async()=>{
+  const environment={DSH_TANK_URL:'http://127.0.0.1:19100'};
+  const tools=makePrepTools({}, {environment, send:async url=>{
+    assert.equal(url.href,environment.DSH_TANK_URL+'/mcp');
+    return Response.json({result:{structuredContent:{scenarios:[{},{},{}]}}});
+  }});
+  const invoke=async(n,a={})=>JSON.parse(await tools.find(t=>t.name==='tank_agent_'+n).execute(a));
+  const {id,protocol,prompt}=await invoke('prepare');
+  assert.ok(prompt.includes(environment.DSH_TANK_URL+'/mcp'));
+  assert.doesNotMatch(prompt,/\{\{[^}]+\}\}/);
+  assert.equal((await invoke('preview',{id,source:'{}'})).previewCalls,1);
+  const read=name=>JSON.parse(fs.readFileSync(new URL(name,import.meta.url),'utf8'));
+  const sample=read('./protocol/prepared-reference.json').find(r=>r.modelId==='gpt-6.3-astra');
+  const replay=read('./demo-replay.json');
+  assert.equal(sample.protocol,protocol);
+  assert.equal(sample.heldOutSeed,replay.seed);
+  assert.equal(sample.sourceSha256,replay.sourceSha256);
+  assert.deepEqual(sample.counts,{easy:[3,0,1],normal:[0,4,0],hard:[2,2,0]});
 });
