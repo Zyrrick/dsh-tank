@@ -72,3 +72,15 @@ test('shows the recorded reference catalog separately from a same-model comparis
   assert.equal(out.referenceCatalog[0].totalAttempts,3);
   assert.deepEqual(out.referenceCatalog[0].counts.easy,{win:2,loss:1,draw:1});
 });
+
+test('packaged task and guide still match the original first-draft measurements', async () => {
+  const tools = [];
+  apply({ tools: { register: tool => tools.push(tool) } });
+  const invoke = async name => JSON.parse(await tools.find(t => t.name === name).execute({}));
+  const spec = await invoke('tank_benchmark_spec');
+  const digest = data => createHash('sha256').update(data).digest('hex');
+  assert.equal(digest(spec.task), 'e17520a25cf35636c84a48607b0f369173b1e5282eb086cb8c1013a00e69679c');
+  assert.equal(digest(spec.guide), '62412d675c26f3f4c06fa61f6b86883fde0d3666d376e5e0cf947c0e2df19685');
+  assert.equal(spec.referenceCatalog.length, 3);
+  assert.equal((await invoke('tank_rules')).scriptGuide, spec.strategyGuide);
+});

@@ -9,9 +9,9 @@ export const inject = ['tools'];
 
 export function apply(ctx) {
   const client = createTrainingClient();
-  const references = JSON.parse(readFileSync(new URL('./references.json', import.meta.url),'utf8'));
+  const references = JSON.parse(readFileSync(new URL('./protocol/references.json', import.meta.url),'utf8'));
   const optional = filename => {try{return JSON.parse(readFileSync(new URL(filename,import.meta.url),'utf8'));}catch{return null;}};
-  const prepData=optional('./prepared-reference.json'), demoReplay=optional('./demo-replay.json');
+  const prepData=optional('./protocol/prepared-reference.json'), demoReplay=optional('./demo-replay.json');
   const prepared=Array.isArray(prepData)?prepData:prepData?[prepData]:[];
   const state = { references: references.map(({modelId,counts})=>({modelId,counts})), preview:[], training:[], result:null };
   let active;
@@ -21,7 +21,7 @@ export function apply(ctx) {
   const result = (report,id)=>{ if(id===active) state.result=report; };
   for (const tool of [...makeTools(client), ...makeBenchmarkTools(client), ...makePrepTools(client,{onBegin:begin,onPreview:preview,onTraining:training,onResult:result})]) ctx.tools.register(tool);
   const replayJSON = () => {
-    const dir = process.env.BOJI_DSH_REPLAY_DIR;
+    const dir = process.env.DSH_TANK_REPLAY_DIR;
     if (!dir || !state.result) return null;
     try {
       const path = join(dir,'latest.json');
@@ -36,16 +36,16 @@ export function apply(ctx) {
   };
   ctx.inject?.(['webServer'], scope => {
     scope.webServer.register({
-      kind:'exact',path:'/api/boji-plugin/dashboard',auth:'required',
+      kind:'exact',path:'/api/tank-plugin/dashboard',auth:'required',
       handler(req,res) {
         if(req.method!=='GET') {res.writeHead(405,{Allow:'GET'});res.end();return;}
-        const bojiOrigin=baseURL(process.env.DSH_BOJI_TANK_URL).origin;
+        const gameOrigin=baseURL(process.env.DSH_TANK_URL).origin;
         res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
-        res.end(JSON.stringify({...state,bojiOrigin,replayAvailable:!!replayJSON(),demoAvailable:!!demoReplay,prepared}));
+        res.end(JSON.stringify({...state,gameOrigin,replayAvailable:!!replayJSON(),demoAvailable:!!demoReplay,prepared}));
       }
     });
     scope.webServer.register({
-      kind:'exact',path:'/api/boji-plugin/replay',auth:'required',
+      kind:'exact',path:'/api/tank-plugin/replay',auth:'required',
       handler(req,res) {
         if(req.method!=='GET') {res.writeHead(405,{Allow:'GET'});res.end();return;}
         const body=req.url?.endsWith('?sample=1') ? demoReplay : replayJSON();

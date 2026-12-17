@@ -1,3 +1,4 @@
+import v1 from './protocol/v1.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ try {
     await ctx.plugin(component);
   const call = async (name, args) => {
     const { results } = await ctx.tools.execute({
-      calls: [{ type: 'tool-call', id: 'boji-check-' + name, name, arguments: JSON.stringify(args) }],
+      calls: [{ type: 'tool-call', id: 'tank-check-' + name, name, arguments: JSON.stringify(args) }],
       signal: new AbortController().signal
     });
     assert.equal(results[0].result.isError, false, JSON.stringify(results[0].result.content));
@@ -28,7 +29,7 @@ try {
   };
   assert.match((await call('tank_rules', {})).language, /CEL/);
   const source = await readFile(new URL('./sample.cel', import.meta.url), 'utf8');
-  assert.equal((await call('tank_benchmark_spec', {})).protocol.id, 'boji-cel-v1');
+  assert.equal((await call('tank_benchmark_spec', {})).protocol.id, v1.id);
   const report = await call('tank_benchmark', { source });
   assert.equal(report.status, 'complete', JSON.stringify(report));
   assert.deepEqual(report.rows.map(row => row.opponent), ['easy', 'normal', 'hard']);

@@ -1,0 +1,150 @@
+--- a/src/elimination_training.go
++++ b/src/elimination_training.go
+@@ -146,7 +146,7 @@
+ 	for offset := 0; offset < mapCount; offset++ {
+ 		mapSeed := (seed-1+int64(offset))%maxTrialSeed + 1
+ 		trialContext, cancel := context.WithTimeout(ctx, trainingDeadline)
+-		pair, err := runEliminationTrial(trialContext, mapSeed, rules, [2]cel.Program{pilot, opponent})
++		pair, err := runEliminationTrial(dshReplayContext(trialContext, mapSeed, args), mapSeed, rules, [2]cel.Program{pilot, opponent})
+ 		expired := trialContext.Err() != nil
+ 		cancel()
+ 		if expired {
+--- a/src/elimination_trial.go
++++ b/src/elimination_trial.go
+@@ -107,11 +107,20 @@
+ 	g.stats.matchID = "trial"
+ 	var strategies matchStrategies
+ 	run := eliminationTrialRun{SeatOrder: order}
++	cfg, capture := ctx.Value(dshReplayKey{}).(dshReplayConfig)
++	capture = capture && order[0] == 0
++	replay := dshReplay{World: g.World, Seed: seed, Start: 1, Opponent: "easy"}
++	if capture {
++		replay.saveFrame(g)
++	}
+ 	for g.Phase != "roundOver" {
+ 		if err := ctx.Err(); err != nil {
+ 			return eliminationTrialRun{}, err
+ 		}
+ 		failures := strategies.step(g, tickDT, [maxTanks]Input{}, players, drivers)
++		if capture && g.Tick%6 == 0 {
++			replay.saveFrame(g)
++		}
+ 		for seat, err := range failures {
+ 			if err != nil {
+ 				run.Failures = append(run.Failures, eliminationTrialFailure{order[seat], g.Tick, shortScriptMessage(err.Error())})
+@@ -128,6 +137,9 @@
+ 		return eliminationTrialRun{}, err
+ 	}
+ 	if len(run.Failures) != 0 {
++		if capture {
++			replay.save(cfg, g, run)
++		}
+ 		return run, nil
+ 	}
+ 	switch {
+@@ -152,5 +164,8 @@
+ 			stats.Draws++
+ 		}
+ 	}
++	if capture {
++		replay.save(cfg, g, run)
++	}
+ 	return run, nil
+ }
+diff --git a/src/dsh_replay_observer.go b/src/dsh_replay_observer.go
+new file mode 100644
+--- /dev/null
++++ b/src/dsh_replay_observer.go
+@@ -0,0 +1,92 @@
++package main
++
++import (
++	"context"
++	"crypto/sha256"
++	"encoding/json"
++	"fmt"
++	"os"
++	"path/filepath"
++)
++
++type dshReplayKey struct{}
++type dshReplayConfig struct{ dir, hash string }
++type dshPose struct {
++	X     float64 `json:"x"`
++	Y     float64 `json:"y"`
++	Angle float64 `json:"angle"`
++	Alive bool    `json:"alive"`
++}
++type dshShot struct {
++	X float64 `json:"x"`
++	Y float64 `json:"y"`
++}
++type dshFrame struct {
++	Tick    int        `json:"tick"`
++	Tanks   [2]dshPose `json:"tanks"`
++	Bullets []dshShot  `json:"bullets"`
++}
++type dshReplay struct {
++	SourceSHA256 string     `json:"sourceSha256"`
++	World        World      `json:"world"`
++	Frames       []dshFrame `json:"frames"`
++	Outcome      string     `json:"outcome"`
++	Seed         int64      `json:"seed"`
++	Start        int        `json:"start"`
++	Opponent     string     `json:"opponent"`
++}
++
++func dshReplayContext(ctx context.Context, mapSeed int64, a eliminationTrainingInput) context.Context {
++	if dir := os.Getenv("DSH_TANK_REPLAY_DIR"); dir != "" && mapSeed == 31013 && a.Opponent == "easy" {
++		return context.WithValue(ctx, dshReplayKey{}, dshReplayConfig{dir, fmt.Sprintf("%x", sha256.Sum256([]byte(a.Source)))})
++	}
++	return ctx
++}
++func (r *dshReplay) saveFrame(g *Game) {
++	if len(r.Frames) >= 1400 {
++		return
++	}
++	if len(r.Frames) > 0 && r.Frames[len(r.Frames)-1].Tick == g.Tick {
++		return
++	}
++	f := dshFrame{Tick: g.Tick}
++	for i := range f.Tanks {
++		if t := g.Tanks[i]; t != nil {
++			f.Tanks[i] = dshPose{t.X, t.Y, t.Angle, t.Alive}
++		}
++	}
++	for i, b := range g.Bullets {
++		if i >= 160 {
++			break
++		}
++		f.Bullets = append(f.Bullets, dshShot{b.X, b.Y})
++	}
++	r.Frames = append(r.Frames, f)
++}
++func (r *dshReplay) save(c dshReplayConfig, g *Game, run eliminationTrialRun) {
++	r.SourceSHA256 = c.hash
++	r.saveFrame(g)
++	r.Outcome = "draw"
++	if run.Reason == "script_error" {
++		r.Outcome = "error"
++	} else if run.Winner != nil {
++		if *run.Winner == 0 {
++			r.Outcome = "win"
++		} else {
++			r.Outcome = "loss"
++		}
++	}
++	if os.MkdirAll(c.dir, 0700) != nil {
++		return
++	}
++	f, err := os.CreateTemp(c.dir, ".replay-*")
++	if err != nil {
++		return
++	}
++	defer os.Remove(f.Name())
++	err = json.NewEncoder(f).Encode(r)
++	closeErr := f.Close()
++	if err == nil && closeErr == nil {
++		_ = os.Rename(f.Name(), filepath.Join(c.dir, "latest.json"))
++	}
++}
