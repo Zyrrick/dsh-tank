@@ -63,23 +63,91 @@ function summary(report, request) {
       !Array.isArray(report.rounds) || report.rounds.length !== 2 * request.maps)
     throw codedError('训练场报告与请求不匹配。', 'service_error');
   const counts = { win: 0, loss: 0, draw: 0, error: 0 };
+  let totalElim = 0, totalDeaths = 0, totalSelf = 0;
   const rounds = report.rounds.map((round, i) => {
     if (!round || round.seed !== (report.seed - 1 + Math.floor(i / 2)) % seedMax + 1 ||
         round.start !== i % 2 + 1 || !Object.hasOwn(counts, round.result) || !integer(round.playTicks, 0) ||
         typeof round.reason !== 'string' || (round.result === 'error' && !round.failures?.length))
       throw codedError('训练场逐回合数据不完整。', 'service_error');
     counts[round.result]++;
+    const eliminations = integer(round.stats?.eliminations, 0) ? round.stats.eliminations : 0;
+    const deaths = integer(round.stats?.deaths, 0) ? round.stats.deaths : 0;
+    const selfDestructs = integer(round.stats?.selfDestructs, 0) ? round.stats.selfDestructs : 0;
+    totalElim += eliminations;
+    totalDeaths += deaths;
+    totalSelf += selfDestructs;
     const failures = Array.isArray(round.failures) ? round.failures.slice(0, 2).map(f => ({
       side: f?.side === 'pilot' ? 'pilot' : 'opponent',
+      tick: integer(f?.tick, 0) ? f.tick : null,
       message: f?.side === 'pilot' ? safeText(f.message) : '内置陪练执行失败。'
     })) : [];
-    return { seed: round.seed, start: round.start, result: round.result,
-      seconds: Math.round(round.playTicks / 60 * 100) / 100, reason: safeText(round.reason, 90), failures };
+    return {
+      seed: round.seed,
+      start: round.start,
+      result: round.result,
+      seconds: Math.round(round.playTicks / 60 * 100) / 100,
+      reason: safeText(round.reason, 90),
+      eliminations,
+      deaths,
+      selfDestructs,
+      failures
+    };
   });
   if ((counts.error > 0) !== (report.status === 'invalid') || report.totals?.wins !== counts.win ||
       report.totals?.losses !== counts.loss || report.totals?.draws !== counts.draw)
     throw codedError('训练场总计与逐回合数据不一致。', 'service_error');
-  return { seed: report.seed, opponent: report.opponent, maps: request.maps, status: report.status, counts, rounds };
+  const totals = {
+    wins: counts.win,
+    losses: counts.loss,
+    draws: counts.draw,
+    eliminations: integer(report.totals?.eliminations, 0) ? report.totals.eliminations : totalElim,
+    deaths: integer(report.totals?.deaths, 0) ? report.totals.deaths : totalDeaths,
+    selfDestructs: integer(report.totals?.selfDestructs, 0) ? report.totals.selfDestructs : totalSelf
+  };
+  return { seed: report.seed, opponent: report.opponent, maps: request.maps, status: report.status, counts, totals, rounds };
+}
+
+export async function callPreview({ source, environment = process.env, send = fetch, signal } = {}) {
+  if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source) > sourceMax)
+    throw codedError('CEL 必须为 1–32768 字节。', 'invalid_input');
+  const deadline = AbortSignal.timeout(12000);
+  const combined = signal ? AbortSignal.any([deadline, signal]) : deadline;
+  let res;
+  try {
+    res = await send(new URL('/mcp', baseURL(environment.DSH_TANK_URL)), {
+      method: 'POST',
+      redirect: 'error',
+      signal: combined,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-03-26'
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'preview_elimination_strategy', arguments: { source } }
+      })
+    });
+  } catch {
+    throw codedError(combined.aborted ? '预演超时或已取消。' : '无法连接本地游戏服务。', combined.aborted ? 'aborted' : 'service_unreachable');
+  }
+  if (res.status === 429 || res.status >= 500) {
+    await res.body?.cancel();
+    throw codedError('预演服务返回 HTTP ' + res.status + '。', res.status === 429 ? 'throttled' : 'service_error');
+  }
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw codedError('预演 HTTP ' + res.status, 'service_error');
+  }
+  const body = await bodyJSON(res);
+  const out = body.result?.structuredContent;
+  if (body.error || body.result?.isError || !Array.isArray(out?.scenarios)) {
+    const msg = body.result?.content?.[0]?.text ?? body.error?.message ?? '预演没有返回三个局面。';
+    throw codedError(safeText(msg, 300), 'invalid_script');
+  }
+  return out;
 }
 
 export async function probeService({ environment = process.env, send = fetch, timeoutMs = 1800 } = {}) {
@@ -95,7 +163,7 @@ export async function probeService({ environment = process.env, send = fetch, ti
     const res = await send(url, { method: 'GET', redirect: 'error', signal });
     await res.body?.cancel();
     return { origin: url.origin, reachable: res.status < 500, status: res.status, checkedAt, error: null };
-  } catch (error) {
+  } catch {
     return {
       origin: url.origin,
       reachable: false,
@@ -152,10 +220,10 @@ export function createTrainingClient({ environment = process.env, send = fetch }
 
 const rules = {
   game: '模型评测用的本地虚拟坦克训练场',
-  language: 'CEL，不是 JavaScript。提交返回游戏控制对象的表达式；空对象 {} 可作为只验证链路的基线。',
-  controls: '例如 {forward: true, left: true}。布尔字段：forward、reverse、left、right、fire。可读取 observation.self、memory、work、arena；准确字段见脚本指南。',
+  language: 'CEL，支持文件顶部编写自定义函数（func ...）并用单独一行 --- 分隔 CEL 入口；空对象 {} 可作为静止基线。',
+  controls: '支持 forward/reverse/left/right/fire 及向量控制 stickX/stickY/aimOnly/aimX/aimY。可读取 observation、memory、work、arena；完整接口见脚本指南。',
   opponents, defaults: { opponent: 'easy', maps: 1 },
-  fairness: '每张地图交换出生位打两回合。用同一版本、seed、maps 与 opponent 重测候选，避免地图变化干扰比较。',
+  fairness: '每张地图交换出生位打两回合，报告含胜负平、击杀、阵亡、自毁与运行错误。用同一版本、seed、maps 与 opponent 重测候选，避免地图变化干扰比较。',
   limits: '最多 32768 个 UTF-8 字节、每次 1 至 3 张地图；只训练，不入房、不发布、不计排行。',
   scriptGuide: 'third_party/BOT_SCRIPTS.md'
 };

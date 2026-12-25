@@ -38,7 +38,11 @@ test('browser registers the tab and host registers protected same-origin resourc
   apply({tools:{register(){}},inject:(ns,fn)=>{
     assert.deepEqual(ns,['webServer']);fn({webServer:{register:r=>routes.push(r)}})
   }});
-  assert.deepEqual(routes.map(r=>[r.path,r.auth]),[['/api/tank-plugin/dashboard','required'],['/api/tank-plugin/replay','required']]);
+  assert.deepEqual(routes.map(r=>[r.path,r.auth]),[
+    ['/api/tank-plugin/dashboard','required'],
+    ['/api/tank-plugin/replay','required'],
+    ['/api/tank-plugin/demo','required']
+  ]);
 });
 
 test('Web panel compares only complete results against same model, protocol and held-out maps',()=>{
@@ -217,5 +221,124 @@ test('tank_trial is blocked while a prepared or first-draft evaluation is in pro
   const blockedPrep = await invoke('tank_trial', { source: '{}' });
   assert.equal(blockedPrep.status, 'error');
   assert.equal(blockedPrep.code, 'evaluation_in_progress');
-  assert.match(blockedPrep.message, /8 次训练预算/);
+  assert.match(blockedPrep.message, /8 次在线训练预算/);
+});
+
+test('tank_agent_local_referee enforces 256 planned rounds, counts failed runs, and reports unavailable without burning budget', async () => {
+  // Without DSH_TANK_REFEREE_BIN and without runReferee -> unavailable, budget untouched
+  const noBinTools = makePrepTools({}, { environment: {} });
+  const invokeNoBin = async (n, a = {}) => JSON.parse(await noBinTools.find(t => t.name === 'tank_agent_' + n).execute(a));
+  const prepNoBin = await invokeNoBin('prepare');
+  assert.equal(prepNoBin.budgets.localRefereeRoundsMax, 256);
+  assert.equal(prepNoBin.budgets.localRefereeAvailable, false);
+  const unavail = await invokeNoBin('local_referee', { id: prepNoBin.id, sourceA: '{}', sourceB: '{}', maps: 8 });
+  assert.equal(unavail.status, 'unavailable');
+  assert.equal(unavail.budgetConsumed, false);
+  assert.equal(unavail.localRoundsPlanned, 0);
+  assert.equal(unavail.remainingLocalRounds, 256);
+
+  // With injected runReferee -> counts planned rounds upfront (including failed runs) and enforces 256 cap
+  let calls = 0;
+  const localEvents = [];
+  const tools = makePrepTools({}, {
+    environment: {},
+    onLocalReferee: e => localEvents.push(e),
+    runReferee: async ({ maps, seedsList }) => {
+      calls++;
+      if (calls === 2) throw new Error('referee crashed');
+      const usedSeeds = seedsList ?? Array.from({ length: maps }, (_, i) => 1000 + i);
+      return {
+        status: 'complete',
+        report: {
+          pairs: usedSeeds.map(seed => ({ seed })),
+          summary: {
+            mapsWon: [1, maps - 1],
+            mapsTied: 0,
+            mapsInvalid: 0,
+            totals: [
+              { wins: 2, losses: maps * 2 - 2, draws: 0, eliminations: 2, deaths: maps * 2 - 2, selfDestructs: 1 },
+              { wins: maps * 2 - 2, losses: 2, draws: 0, eliminations: maps * 2 - 2, deaths: 2, selfDestructs: 0 }
+            ]
+          }
+        }
+      };
+    }
+  });
+  const invoke = async (n, a = {}) => JSON.parse(await tools.find(t => t.name === 'tank_agent_' + n).execute(a));
+  const prep = await invoke('prepare');
+  assert.equal(prep.budgets.localRefereeAvailable, true);
+
+  // Reject simultaneous maps + seeds
+  const bothErr = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{}', maps: 2, seeds: '101,102' });
+  assert.equal(bothErr.status, 'error');
+  assert.match(bothErr.message, /不能同时指定/);
+
+  // 1st run: 32 maps = 64 planned rounds
+  const m1 = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{fire:true}', maps: 32 });
+  assert.equal(m1.status, 'complete');
+  assert.equal(m1.plannedRounds, 64);
+  assert.equal(m1.localRoundsPlanned, 64);
+  assert.equal(m1.remainingLocalRounds, 192);
+
+  // 2nd run: fails mid-run, still counts 64 planned rounds (total 128)
+  const m2 = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{fire:true}', maps: 32 });
+  assert.equal(m2.status, 'error');
+  assert.equal(m2.budgetConsumed, true);
+  assert.equal(m2.localRoundsPlanned, 128);
+  assert.equal(m2.remainingLocalRounds, 128);
+
+  // 3rd + 4th runs with explicit seeds / maps reach 256
+  const m3 = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{fire:true}', maps: 32 });
+  assert.equal(m3.localRoundsPlanned, 192);
+  const m4 = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{fire:true}', maps: 32 });
+  assert.equal(m4.localRoundsPlanned, 256);
+  assert.equal(m4.remainingLocalRounds, 0);
+
+  // 5th run: exceeds 256 cap -> rejected before execution
+  const m5 = await invoke('local_referee', { id: prep.id, sourceA: '{}', sourceB: '{fire:true}', seeds: '101' });
+  assert.equal(m5.status, 'error');
+  assert.match(m5.message, /本地裁判预算不足/);
+  assert.equal(calls, 4);
+  assert.equal(localEvents.length, 4);
+});
+
+test('/api/tank-plugin/demo serves bundled bot references and blocks POST during active evaluations', async () => {
+  const routes = new Map();
+  const registered = new Map();
+  apply({
+    tools: { register: t => registered.set(t.name, t) },
+    inject: (_ns, fn) => fn({ webServer: { register: r => routes.set(r.path, r) } })
+  });
+  const callDemo = async (method, payload = null) => {
+    let status = 0, body = '';
+    const listeners = {};
+    const req = {
+      method,
+      url: '/api/tank-plugin/demo',
+      on(ev, fn) { listeners[ev] = fn; }
+    };
+    const res = {
+      writeHead(s) { status = s; },
+      end(b) { body = b ?? ''; }
+    };
+    const pending = routes.get('/api/tank-plugin/demo').handler(req, res);
+    if (method === 'POST') {
+      listeners.data?.(Buffer.from(JSON.stringify(payload ?? {})));
+      listeners.end?.();
+    }
+    await pending;
+    return { status, body: body ? JSON.parse(body) : null };
+  };
+
+  const getRes = await callDemo('GET');
+  assert.equal(getRes.status, 200);
+  assert.match(getRes.body.demoBot, /func /);
+  assert.equal(getRes.body.sampleCel.trim(), '{}');
+  assert.match(getRes.body.builtinReference, /arena\.route/);
+
+  // Start prepared evaluation -> demo POST must return 409
+  await registered.get('tank_agent_prepare').execute({});
+  const blockedPost = await callDemo('POST', { action: 'preview', source: '{}' });
+  assert.equal(blockedPost.status, 409);
+  assert.match(blockedPost.body.message, /真实模型评测正在进行/);
 });

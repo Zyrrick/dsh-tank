@@ -4,9 +4,13 @@ import { createTrainingClient, makeTools } from './training.js';
 import { apply } from './index.js';
 
 const opts = { source: '{}', seed: 42 };
-const round = (start, result) => ({ seed: 42, start, result, reason: 'test_fixture', playTicks: 60 });
+const round = (start, result) => ({
+  seed: 42, start, result, reason: 'test_fixture', playTicks: 60,
+  stats: { eliminations: result === 'win' ? 1 : 0, deaths: result === 'loss' ? 1 : 0, selfDestructs: 0 }
+});
 const report = () => ({
-  seed: 42, opponent: 'easy', status: 'complete', totals: { wins: 1, losses: 0, draws: 1 },
+  seed: 42, opponent: 'easy', status: 'complete',
+  totals: { wins: 1, losses: 0, draws: 1, eliminations: 1, deaths: 0, selfDestructs: 0 },
   rounds: [round(1, 'win'), round(2, 'draw')]
 });
 const reply = obj => Response.json(obj);
@@ -23,13 +27,24 @@ test('uses only the local training endpoint, swaps starts, and returns a bounded
   });
   const result = await client.trial(opts);
   assert.deepEqual(result.counts, { win: 1, loss: 0, draw: 1, error: 0 });
-  assert.deepEqual(result.rounds.map(r => [r.start, r.seconds]), [[1, 1], [2, 1]]);
+  assert.deepEqual(result.totals, { wins: 1, losses: 0, draws: 1, eliminations: 1, deaths: 0, selfDestructs: 0 });
+  assert.deepEqual(result.rounds.map(r => [r.start, r.seconds, r.eliminations, r.deaths, r.selfDestructs]), [[1, 1, 1, 0, 0], [2, 1, 0, 0, 0]]);
 });
 
 test('registers trial and benchmark DSH tools; rules are available without network', async () => {
   const registered = [];
   apply({ tools: { register: tool => registered.push(tool) } });
-  assert.deepEqual(registered.map(t => t.name), ['tank_rules', 'tank_trial', 'tank_benchmark_spec', 'tank_benchmark', 'tank_agent_prepare', 'tank_agent_preview', 'tank_agent_train', 'tank_agent_freeze']);
+  assert.deepEqual(registered.map(t => t.name), [
+    'tank_rules',
+    'tank_trial',
+    'tank_benchmark_spec',
+    'tank_benchmark',
+    'tank_agent_prepare',
+    'tank_agent_preview',
+    'tank_agent_local_referee',
+    'tank_agent_train',
+    'tank_agent_freeze'
+  ]);
   assert.deepEqual(JSON.parse(await registered[0].execute()).opponents, ['dumb', 'easy', 'normal', 'hard']);
   const trial = makeTools(withSend(async () => reply(report())))[1];
   assert.equal(JSON.parse(await trial.execute(opts)).maps, 1);

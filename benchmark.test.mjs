@@ -9,7 +9,7 @@ const complete = opponent => ({ opponent, status: 'complete', counts: { win: 2, 
 test('registers DSH benchmark tools', () => {
   const names = [];
   apply({ tools: { register: t => names.push(t.name) } });
-  assert.deepEqual(names, ['tank_rules','tank_trial','tank_benchmark_spec','tank_benchmark','tank_agent_prepare','tank_agent_preview','tank_agent_train','tank_agent_freeze']);
+  assert.deepEqual(names, ['tank_rules','tank_trial','tank_benchmark_spec','tank_benchmark','tank_agent_prepare','tank_agent_preview','tank_agent_local_referee','tank_agent_train','tank_agent_freeze']);
 });
 test('runs exact same source and fixture sequentially and no fabricated reference', async () => {
   const requested = [];

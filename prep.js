@@ -1,13 +1,20 @@
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants as fsConstants, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { baseURL, bodyJSON } from './training.js';
+import { promisify } from 'node:util';
+import { baseURL, callPreview } from './training.js';
 
 import v1 from './protocol/v1.json' with { type: 'json' };
+
+const execFileAsync = promisify(execFile);
 
 const official = readFileSync(new URL('./third_party/AGENT_PREPARATION.md', import.meta.url), 'utf8');
 const guide = readFileSync(new URL('./third_party/BOT_SCRIPTS.md', import.meta.url), 'utf8');
 export const preparationProtocol = v1.preparationProtocol;
+export const LOCAL_REFEREE_ROUND_LIMIT = 256;
 const sha = s => createHash('sha256').update(s).digest('hex');
 const seeds = [1729, 8191];
 const opponents = ['normal', 'hard'];
@@ -15,6 +22,7 @@ const checks = seeds.flatMap(s => opponents.map(o => s + ':' + o));
 const requiredKeys = ['preview', ...checks];
 const heldOut = 31013;
 const heldOutOpponents = ['easy', 'normal', 'hard'];
+const seedMax = 2147483646;
 const field = { type: 'string' };
 const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] };
 const sourceField = { ...field, minLength: 1, maxLength: 32768 };
@@ -44,12 +52,71 @@ function buildChecklist(run, hash) {
   return { ...items, ready: missing.length === 0, missing };
 }
 
+export function resolveRefereeBinary(environment = process.env) {
+  const raw = environment.DSH_TANK_REFEREE_BIN;
+  if (typeof raw !== 'string' || !raw.trim() || !isAbsolute(raw)) return null;
+  try {
+    accessSync(raw, fsConstants.X_OK);
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function parseSeedsList(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) throw Error('seeds 须为非空整数列表，例如 "1001,1002,1003"。');
+  const parts = raw.split(',').map(s => s.trim()).filter(Boolean);
+  if (parts.length < 1 || parts.length > 32) throw Error('单次本地裁判支持 1 至 32 张地图。');
+  const seen = new Set();
+  for (const part of parts) {
+    if (!/^[0-9]+$/.test(part)) throw Error('seeds 中只能包含正整数。');
+    const n = Number(part);
+    if (!Number.isSafeInteger(n) || n < 1 || n > seedMax) throw Error('地图编号须在 1 至 2147483646 之间。');
+    if (seen.has(n)) throw Error('seeds 中不可包含重复地图编号。');
+    seen.add(n);
+  }
+  return [...seen];
+}
+
+export async function runLocalRefereeBinary({ binPath, sourceA, sourceB, maps, seedsList, jobs = 4, signal }) {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-tank-ref-'));
+  try {
+    const fileA = join(dir, 'a.cel');
+    const fileB = join(dir, 'b.cel');
+    writeFileSync(fileA, sourceA, { mode: 0o600 });
+    writeFileSync(fileB, sourceB, { mode: 0o600 });
+    const args = ['-jobs', String(jobs)];
+    if (seedsList?.length) args.push('-seeds', seedsList.join(','));
+    else args.push('-maps', String(maps));
+    args.push(fileA, fileB);
+    try {
+      const { stdout } = await execFileAsync(binPath, args, {
+        timeout: 60_000,
+        maxBuffer: 4 * 1024 * 1024,
+        signal
+      });
+      return { status: 'complete', report: JSON.parse(stdout) };
+    } catch (error) {
+      if (typeof error?.stdout === 'string' && error.stdout.trim().startsWith('{')) {
+        try {
+          return { status: 'invalid', report: JSON.parse(error.stdout), message: String(error.stderr || error.message).slice(0, 260) };
+        } catch {}
+      }
+      throw Error(String(error?.stderr || error?.message || '本地裁判执行失败。').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 260));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function makePrepTools(client, {
   environment = process.env,
   send = fetch,
+  runReferee = null,
   onResult = () => {},
   onPreview = () => {},
   onTraining = () => {},
+  onLocalReferee = () => {},
   onBegin = () => {},
   onFreezeProgress = () => {},
   onFreezeRejected = () => {},
@@ -95,7 +162,7 @@ export function makePrepTools(client, {
   return [
     tool(
       'tank_agent_prepare',
-      '开始完整模型能力评测（支持一句话触发评测）：读取上游固定准备指令、CEL 脚本指南与 DSH 本机工具映射。流程为 tank_agent_prepare → tank_agent_preview（最多4次）→ tank_agent_train（最多8次）→ tank_agent_freeze（留出地图 31013/31014 打 12 局）。每个样本仅调用一次。',
+      '开始完整模型能力评测（支持一句话触发评测）：读取上游固定准备指令、CEL 脚本指南与 DSH 工具映射。严格遵循 BojiAI/tank 流程：tank_agent_prepare → tank_agent_preview（最多4次）→ tank_agent_local_referee（本地裁判自博弈，最多计划256回合）→ tank_agent_train（最多8次）→ tank_agent_freeze（留出地图31013/31014打12局）。每个样本仅调用一次。',
       {},
       [],
       () => {
@@ -104,23 +171,41 @@ export function makePrepTools(client, {
           if (runs.size >= 100) throw Error('准备批次数量已达上限。');
         }
         const id = randomUUID();
-        runs.set(id, { created: Date.now(), preview: 0, train: 0, passes: new Map(), revisions: new Map(), finalizing: false });
-        onBegin(id);
+        const localRefereeAvailable = Boolean(runReferee || resolveRefereeBinary(environment));
+        runs.set(id, {
+          created: Date.now(),
+          preview: 0,
+          train: 0,
+          localRoundsPlanned: 0,
+          passes: new Map(),
+          revisions: new Map(),
+          finalizing: false
+        });
+        onBegin(id, { localRefereeAvailable });
         const origin = baseURL(environment.DSH_TANK_URL).origin;
         return {
           id,
           protocol: preparationProtocol,
           prompt: official.replaceAll(v1.originPlaceholder, origin),
           guide,
-          budgets: { previewMax: 4, trainingMax: 8, requiredCombos: checks, heldOutSeeds: [heldOut, heldOut + 1] },
-          dshAdapter: '当前通过插件调用等价本机工具，不再连接另一套 MCP。预演用 tank_agent_preview，训练用 tank_agent_train。没有房间邀请和本地裁判权限；按原指令允许的无本地裁判分支继续，不入房。保留至少一次预演和四次训练给同一份最终源码（覆盖 1729/8191 × normal/hard 四组），完成后调用 tank_agent_freeze。冻结后自动在未见地图 31013/31014 打三档固定陪练共 12 局，属于插件留出评测，不是官网模型间联赛。'
+          budgets: {
+            previewMax: 4,
+            trainingMax: 8,
+            localRefereeRoundsMax: LOCAL_REFEREE_ROUND_LIMIT,
+            localRefereeAvailable,
+            requiredCombos: checks,
+            heldOutSeeds: [heldOut, heldOut + 1]
+          },
+          dshAdapter: localRefereeAvailable
+            ? '当前通过插件调用与上游完全等价的本机工具，不再连接另一套 MCP：预演用 tank_agent_preview（最多4次），本地两版脚本互打用 tank_agent_local_referee（对应上游 get_local_referee + boji-referee，赛前最多计划 256 个本地模拟回合，不含内置 Bot，用于先保存上一版再同图互打筛选改动，并留出本地未调参地图复测），在线陪练用 tank_agent_train（最多8次，只用 1729/8191 × normal/hard，每次 8 图 16 回合）。保留至少 1 次预演和 4 次训练给同一份最终源码，完成后调用 tank_agent_freeze 在未见地图 31013/31014 评测 12 局，不入房。'
+            : '当前通过插件调用等价本机工具，不再连接另一套 MCP。预演用 tank_agent_preview，训练用 tank_agent_train。本机未配置 DSH_TANK_REFEREE_BIN 本地裁判，按原指令允许的无本地裁判分支记录原因并继续使用在线预算，不入房。保留至少 1 次预演和 4 次训练给同一份最终源码，完成后调用 tank_agent_freeze 在未见地图 31013/31014 评测 12 局。'
         };
       }
     ),
 
     tool(
       'tank_agent_preview',
-      '预演 CEL 在三个固定局面中的单步动作，检查执行反馈。每个准备批次最多调用 4 次（语法或运行错误计入预算；服务故障或限流单独记录，不扣预算）。',
+      '预演 CEL 在三个固定局面中的单步动作，检查实际控制（stick/aim/按键）、CEL 开销（上限 8000）、查询点（上限 192）与运行错误。每个准备批次最多调用 4 次（语法或运行错误计入预算；服务故障或限流单独记录，不扣预算）。',
       { id: field, source: sourceField },
       ['id', 'source'],
       async (a, sig) => {
@@ -129,48 +214,20 @@ export function makePrepTools(client, {
         if (r.preview >= 4) throw Error('预演预算已用完。');
         const sourceSha256 = sha(s);
         const rev = ensureRev(r, sourceSha256);
-        const deadline = AbortSignal.timeout(12000);
-        const signal = sig ? AbortSignal.any([deadline, sig]) : deadline;
-        let res;
+        let out;
         try {
-          res = await send(new URL('/mcp', baseURL(environment.DSH_TANK_URL)), {
-            method: 'POST',
-            redirect: 'error',
-            signal,
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json, text/event-stream',
-              'MCP-Protocol-Version': '2025-03-26'
-            },
-            body: JSON.stringify({
-              jsonrpc: '2.0',
-              id: 1,
-              method: 'tools/call',
-              params: { name: 'preview_elimination_strategy', arguments: { source: s } }
-            })
-          });
+          out = await callPreview({ source: s, environment, send, signal: sig });
         } catch (error) {
-          const message = signal.aborted ? '预演超时或已取消，未消耗预演预算。' : '无法连接本地游戏服务，未消耗预演预算。';
-          onIncident({ stage: 'preview', code: signal.aborted ? 'aborted' : 'service_unreachable', message, sourceSha256, rev }, a.id);
-          return { status: 'service_error', budgetConsumed: false, previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, message };
-        }
-        if (res.status === 429 || res.status >= 500) {
-          await res.body?.cancel();
-          const code = res.status === 429 ? 'throttled' : 'service_error';
-          const message = '预演服务返回 HTTP ' + res.status + '，未消耗预演预算。';
-          onIncident({ stage: 'preview', code, message, sourceSha256, rev }, a.id);
-          return { status: 'service_error', code, budgetConsumed: false, previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, message };
-        }
-        if (!res.ok) throw Error('预演 HTTP ' + res.status);
-        const body = await bodyJSON(res);
-        const out = body.result?.structuredContent;
-        r.preview++;
-        if (body.error || body.result?.isError || !Array.isArray(out?.scenarios)) {
-          const message = body.result?.content?.[0]?.text ?? body.error?.message ?? '预演没有返回三个局面。';
+          if (SERVICE_ERROR_CODES.has(error?.code)) {
+            onIncident({ stage: 'preview', code: error.code, message: error.message + '未消耗预演预算。', sourceSha256, rev }, a.id);
+            return { status: 'service_error', code: error.code, budgetConsumed: false, previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, message: error.message };
+          }
+          r.preview++;
           const freezeChecklist = buildChecklist(r, sourceSha256);
-          onPreview([], a.id, { sourceSha256, rev, previewCalls: r.preview, passed: false, error: message, freezeChecklist });
-          return { status: 'script_error', budgetConsumed: true, previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, freezeChecklist, message };
+          onPreview([], a.id, { sourceSha256, rev, previewCalls: r.preview, passed: false, error: error.message, freezeChecklist });
+          return { status: 'script_error', budgetConsumed: true, previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, freezeChecklist, message: error.message };
         }
+        r.preview++;
         const passed = out.status === 'complete' || (out.scenarios.length === 3 && out.scenarios.every(z => !z.error && !z.failure));
         if (passed) {
           const p = r.passes.get(sourceSha256) ?? new Set();
@@ -178,14 +235,119 @@ export function makePrepTools(client, {
           r.passes.set(sourceSha256, p);
         }
         const freezeChecklist = buildChecklist(r, sourceSha256);
-        onPreview(out.scenarios, a.id, { sourceSha256, rev, previewCalls: r.preview, passed, error: null, freezeChecklist });
+        onPreview(out.scenarios, a.id, {
+          sourceSha256,
+          rev,
+          previewCalls: r.preview,
+          passed,
+          error: null,
+          celCostLimit: out.celCostLimit ?? 8000,
+          queryUnitLimit: out.queryUnitLimit ?? 192,
+          freezeChecklist
+        });
         return { previewCalls: r.preview, remainingPreview: 4 - r.preview, sourceSha256, rev, passed, freezeChecklist, result: out };
       }
     ),
 
     tool(
+      'tank_agent_local_referee',
+      '对应上游 get_local_referee + boji-referee：用官方本地裁判让两份自备 CEL 脚本（旧版 sourceA vs 新版 sourceB）在同一批地图上交换出生位互打，对比胜负、击杀、自毁与运行错误。不含任何内置 Bot。赛前最多计划 256 个本地模拟回合（每张地图算 2 回合；重复、失败或中止均按计划回合计入）。',
+      {
+        id: field,
+        sourceA: sourceField,
+        sourceB: sourceField,
+        labelA: field,
+        labelB: field,
+        maps: { type: 'integer', minimum: 1, maximum: 32 },
+        seeds: field
+      },
+      ['id', 'sourceA', 'sourceB'],
+      async (a, sig) => {
+        const r = get(a.id);
+        const sA = source(a.sourceA);
+        const sB = source(a.sourceB);
+        if (a.maps !== undefined && a.seeds !== undefined) throw Error('maps 与 seeds 不能同时指定。');
+        const seedsList = a.seeds !== undefined ? parseSeedsList(a.seeds) : null;
+        const mapCount = seedsList ? seedsList.length : (a.maps ?? 8);
+        if (!Number.isSafeInteger(mapCount) || mapCount < 1 || mapCount > 32) throw Error('单次本地裁判支持 1 至 32 张地图。');
+        const plannedRounds = mapCount * 2;
+        if (r.localRoundsPlanned + plannedRounds > LOCAL_REFEREE_ROUND_LIMIT) {
+          throw Error(`本地裁判预算不足：已计划 ${r.localRoundsPlanned}/${LOCAL_REFEREE_ROUND_LIMIT} 回合，本次需 ${plannedRounds} 回合。`);
+        }
+        const binPath = resolveRefereeBinary(environment);
+        if (!runReferee && !binPath) {
+          return {
+            status: 'unavailable',
+            budgetConsumed: false,
+            localRoundsPlanned: r.localRoundsPlanned,
+            remainingLocalRounds: LOCAL_REFEREE_ROUND_LIMIT - r.localRoundsPlanned,
+            message: '未配置本机裁判路径 DSH_TANK_REFEREE_BIN；请按上游准备指令记录原因并继续使用在线预演/训练预算。'
+          };
+        }
+        const shaA = sha(sA), shaB = sha(sB);
+        const revA = ensureRev(r, shaA), revB = ensureRev(r, shaB);
+        // Count planned rounds upfront per upstream rule: repeated, failed, or aborted runs count by planned rounds.
+        r.localRoundsPlanned += plannedRounds;
+        const executor = runReferee ?? runLocalRefereeBinary;
+        let outcome;
+        try {
+          outcome = await executor({ binPath, sourceA: sA, sourceB: sB, maps: mapCount, seedsList, jobs: 4, signal: sig });
+        } catch (error) {
+          const entry = {
+            status: 'error',
+            labelA: a.labelA || ('v' + revA),
+            labelB: a.labelB || ('v' + revB),
+            revA, revB, shaA, shaB,
+            maps: mapCount,
+            plannedRounds,
+            localRoundsPlanned: r.localRoundsPlanned,
+            seeds: seedsList ?? [],
+            summary: null,
+            error: error.message
+          };
+          onLocalReferee(entry, a.id);
+          return {
+            status: 'error',
+            budgetConsumed: true,
+            plannedRounds,
+            localRoundsPlanned: r.localRoundsPlanned,
+            remainingLocalRounds: LOCAL_REFEREE_ROUND_LIMIT - r.localRoundsPlanned,
+            message: error.message
+          };
+        }
+        const rep = outcome.report;
+        const actualSeeds = Array.isArray(rep?.pairs) ? rep.pairs.map(p => p.seed) : (seedsList ?? []);
+        const entry = {
+          status: outcome.status,
+          labelA: a.labelA || ('v' + revA),
+          labelB: a.labelB || ('v' + revB),
+          revA, revB, shaA, shaB,
+          maps: mapCount,
+          plannedRounds,
+          localRoundsPlanned: r.localRoundsPlanned,
+          seeds: actualSeeds,
+          summary: rep?.summary ?? null,
+          error: outcome.message ?? null
+        };
+        onLocalReferee(entry, a.id);
+        return {
+          status: outcome.status,
+          plannedRounds,
+          localRoundsPlanned: r.localRoundsPlanned,
+          remainingLocalRounds: LOCAL_REFEREE_ROUND_LIMIT - r.localRoundsPlanned,
+          revA, revB,
+          shaA, shaB,
+          seeds: actualSeeds,
+          summary: rep?.summary ?? null,
+          message: outcome.message ?? undefined
+        };
+      },
+      65_000
+    ),
+
+    tool(
       'tank_agent_train',
-      '用固定陪练验证模型生成的 CEL，每次 8 张地图、16 回合。仅用 1729/8191 和 normal/hard，每批最多 8 次（脚本错误计入预算；服务故障或限流单独记录，不扣预算）。',
+      '用固定陪练验证模型生成的 CEL，每次 8 张地图、16 回合，返回胜负平、击杀、阵亡、自毁与逐回合明细。仅用 1729/8191 和 normal/hard，每批最多 8 次（脚本错误计入预算；服务故障或限流单独记录，不扣预算）。',
       { id: field, source: sourceField, seed: { enum: seeds }, opponent: { enum: opponents } },
       ['id', 'source', 'seed', 'opponent'],
       async (a, sig) => {
@@ -207,6 +369,7 @@ export function makePrepTools(client, {
               opponent: a.opponent,
               status: 'script_error',
               counts: { win: 0, loss: 0, draw: 0, error: 16 },
+              totals: { wins: 0, losses: 0, draws: 0, eliminations: 0, deaths: 0, selfDestructs: 0 },
               rounds: [],
               error: error.message,
               sourceSha256,
@@ -259,6 +422,7 @@ export function makePrepTools(client, {
           opponent: a.opponent,
           status: result.status,
           counts: result.counts,
+          totals: result.totals,
           rounds: result.rounds,
           error: runtimeError,
           sourceSha256,
@@ -314,6 +478,7 @@ export function makePrepTools(client, {
               rev,
               previewCalls: r.preview,
               trainingCalls: r.train,
+              localRoundsPlanned: r.localRoundsPlanned,
               heldOutSeed: heldOut,
               rows,
               blockedAt: opponent,
@@ -332,6 +497,7 @@ export function makePrepTools(client, {
           rev,
           previewCalls: r.preview,
           trainingCalls: r.train,
+          localRoundsPlanned: r.localRoundsPlanned,
           heldOutSeed: heldOut,
           rows
         };

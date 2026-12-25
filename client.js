@@ -53,8 +53,9 @@ window.__ModuleLoader__.load({
       infoBorder: '#8ab1ce'
     };
 
-    const TIER_LABELS = { easy: '简单', normal: '普通', hard: '困难' };
+    const TIER_LABELS = { dumb: '轻松', easy: '简单', normal: '普通', hard: '凶猛' };
     const OUTCOME_LABELS = { win: '胜', loss: '负', draw: '平', error: '错误' };
+    const REASON_LABELS = { elimination: '击毁', timeout: '超时平局', mutual_elimination: '同时出局', script_error: '脚本出错' };
     const STAGE_LABELS = {
       idle: '待开始',
       spec_loaded: '首稿 · 已读规范',
@@ -80,12 +81,12 @@ window.__ModuleLoader__.load({
     const CHECKLIST_ITEMS = [
       ['preview', '预演通过'],
       ['1729:normal', '1729 · 普通'],
-      ['1729:hard', '1729 · 困难'],
+      ['1729:hard', '1729 · 凶猛'],
       ['8191:normal', '8191 · 普通'],
-      ['8191:hard', '8191 · 困难']
+      ['8191:hard', '8191 · 凶猛']
     ];
 
-    const FULL_EVAL_PROMPT = '先调用 tank_agent_prepare 读取任务和 CEL 指南。请在预算内编写脚本，用 tank_agent_preview 和 tank_agent_train 检查表现，根据执行反馈修订（不要调用 tank_trial）。用同一份最终源码完成有效预演和四组训练后调用 tank_agent_freeze。仅在能确认准确模型 ID 时填写 modelId，不确定则留空，不必执行终端命令查配置。逐档报告胜负平、错误和未完成情况，并说明一次具体修改的依据。';
+    const FULL_EVAL_PROMPT = '先调用 tank_agent_prepare 读取上游固定准备指令与 CEL 指南。在预算内独立编写策略：用 tank_agent_preview（最多4次）检查单步控制与开销；若本机裁判可用，用 tank_agent_local_referee（最多计划256回合）让新版与旧版同图互打，参考胜负、自毁和运行错误筛选改动；用 tank_agent_train（最多8次，仅1729/8191×normal/hard，不要调用 tank_trial）验证对内置陪练表现。用同一份最终源码完成有效预演和四组训练后调用 tank_agent_freeze。仅在能确认准确模型 ID 时填写 modelId，不确定则留空，不必执行终端命令查配置。逐档报告胜负平、自毁、错误与本地互打对比，并说明一次具体修改依据。';
     const FIRST_DRAFT_PROMPT = '请调用 tank_benchmark_spec，按固定题目和随包 CEL 指南独立生成一份完整源码，不试跑、不修改。调用 tank_benchmark 一次。仅在知道确切模型 ID 时填写 modelId，不确定则留空，不必执行终端命令查配置。按难度报告胜负平、错误和已有的同条件参考。';
 
     const styles = {
@@ -99,7 +100,6 @@ window.__ModuleLoader__.load({
         font: '13px/1.55 Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
         fontVariantNumeric: 'tabular-nums'
       },
-      // Iconic BOJI dark charcoal board heading (.boji-board-heading)
       boardHeading: {
         position: 'relative',
         overflow: 'hidden',
@@ -110,35 +110,12 @@ window.__ModuleLoader__.load({
         color: BOJI.headerText,
         border: '1px solid #35392f'
       },
-      titleGroup: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 9
-      },
-      slashBar: {
-        width: 5,
-        height: 20,
-        background: BOJI.slash,
-        transform: 'skew(-11deg)',
-        flexShrink: 0
-      },
-      title: {
-        margin: 0,
-        fontSize: 17,
-        fontWeight: 850,
-        letterSpacing: '-0.01em',
-        color: BOJI.headerText,
-        lineHeight: 1.2
-      },
-      subtitle: {
-        margin: '6px 0 0',
-        fontSize: 12,
-        color: BOJI.headerCopy,
-        lineHeight: 1.5
-      },
+      titleGroup: { display: 'flex', alignItems: 'center', gap: 9 },
+      slashBar: { width: 5, height: 20, background: BOJI.slash, transform: 'skew(-11deg)', flexShrink: 0 },
+      title: { margin: 0, fontSize: 17, fontWeight: 850, letterSpacing: '-0.01em', color: BOJI.headerText, lineHeight: 1.2 },
+      subtitle: { margin: '6px 0 0', fontSize: 12, color: BOJI.headerCopy, lineHeight: 1.5 },
       row: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
       between: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-      // BOJI paper section card
       card: {
         border: '1px solid ' + BOJI.rule,
         borderRadius: 6,
@@ -156,15 +133,9 @@ window.__ModuleLoader__.load({
         marginBottom: 8,
         borderBottom: '2px solid ' + BOJI.ink
       },
-      cardTitle: {
-        margin: 0,
-        fontSize: 13.5,
-        fontWeight: 800,
-        color: BOJI.ink
-      },
+      cardTitle: { margin: 0, fontSize: 13.5, fontWeight: 800, color: BOJI.ink },
       muted: { fontSize: 12, color: BOJI.copy, margin: '4px 0' },
       caption: { fontSize: 11, color: BOJI.muted, margin: '3px 0', display: 'block' },
-      // BOJI pressed buttons (.boji-hero-actions / .boji-secondary / .boji-primary)
       btn: {
         padding: '4px 10px',
         border: '1px solid ' + BOJI.secondaryEdge,
@@ -211,22 +182,21 @@ window.__ModuleLoader__.load({
         cursor: 'pointer',
         lineHeight: 1.3
       },
-      // BOJI nav tabs (bottom-border underline style from .boji-nav)
       tabBar: {
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+        gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
         gap: 2,
         borderBottom: '2px solid ' + BOJI.ink,
         marginBottom: 11,
         background: BOJI.paper
       },
       tabBtn: active => ({
-        padding: '7px 4px 6px',
+        padding: '7px 2px 6px',
         border: 'none',
         borderBottom: '3px solid ' + (active ? BOJI.accent : 'transparent'),
         marginBottom: -2,
         cursor: 'pointer',
-        fontSize: 12.5,
+        fontSize: 12,
         fontWeight: active ? 800 : 600,
         background: active ? BOJI.surface : 'transparent',
         color: active ? BOJI.ink : BOJI.copy,
@@ -247,7 +217,7 @@ window.__ModuleLoader__.load({
             display: 'inline-flex',
             alignItems: 'center',
             gap: 4,
-            padding: '2px 8px',
+            padding: '2px 7px',
             borderRadius: 4,
             fontSize: 11,
             fontWeight: 650,
@@ -294,7 +264,6 @@ window.__ModuleLoader__.load({
           lineHeight: 1.5
         };
       },
-      // BOJI standings table (.boji-score-table)
       table: {
         width: '100%',
         borderCollapse: 'collapse',
@@ -304,9 +273,9 @@ window.__ModuleLoader__.load({
       },
       th: {
         textAlign: 'left',
-        padding: '7px 6px',
+        padding: '6px 5px',
         fontWeight: 750,
-        fontSize: 11.5,
+        fontSize: 11,
         color: BOJI.ink,
         background: BOJI.tableHead,
         borderTop: '2px solid ' + BOJI.ink,
@@ -314,13 +283,13 @@ window.__ModuleLoader__.load({
         whiteSpace: 'nowrap'
       },
       td: {
-        padding: '7px 6px',
+        padding: '6px 5px',
         borderBottom: '1px solid ' + BOJI.rule,
         verticalAlign: 'middle'
       },
       mono: {
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: 11.5,
+        fontSize: 11,
         whiteSpace: 'nowrap'
       },
       arenaFrame: {
@@ -337,7 +306,42 @@ window.__ModuleLoader__.load({
         background: color,
         border: '1px solid ' + BOJI.outline,
         flexShrink: 0
-      })
+      }),
+      input: {
+        padding: '5px 8px',
+        border: '1px solid ' + BOJI.ruleStrong,
+        borderRadius: 4,
+        background: '#fffdf6',
+        color: BOJI.ink,
+        fontSize: 12,
+        fontFamily: 'inherit'
+      },
+      textarea: {
+        width: '100%',
+        minHeight: 130,
+        boxSizing: 'border-box',
+        padding: '8px 9px',
+        border: '1px solid ' + BOJI.ruleStrong,
+        borderRadius: 5,
+        background: '#fffdf6',
+        color: BOJI.ink,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        fontSize: 11.5,
+        lineHeight: 1.45,
+        resize: 'vertical'
+      },
+      codePre: {
+        margin: '6px 0 0',
+        padding: '8px 9px',
+        borderRadius: 5,
+        background: BOJI.sunken,
+        border: '1px solid ' + BOJI.rule,
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        fontSize: 11,
+        lineHeight: 1.45,
+        overflowX: 'auto',
+        whiteSpace: 'pre'
+      }
     };
 
     function formatCounts(value) {
@@ -379,6 +383,12 @@ window.__ModuleLoader__.load({
       return String(value);
     }
 
+    function formatVec(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return '—';
+      if (Math.hypot(x, y) < 0.05) return '中立';
+      return '(' + x.toFixed(2) + ', ' + y.toFixed(2) + ')';
+    }
+
     function stageTone(stage) {
       if (stage === 'complete') return 'ok';
       if (stage === 'script_error' || stage === 'invalid' || stage === 'error') return 'danger';
@@ -387,7 +397,7 @@ window.__ModuleLoader__.load({
       return 'neutral';
     }
 
-    // Exact BOJI tank rendering ported from BojiAI/tank game.js (paintTankHull + paintTankTurret + drawTank wreck + drawTankLabel)
+    // Exact BOJI tank rendering ported from BojiAI/tank game.js
     function BojiTank({ pose, color, label, alive = true, keyPrefix, trackPhase = 0, showDeathRing = false }) {
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.y)) return null;
       const deg = Number(pose.angle ?? 0) * 180 / Math.PI;
@@ -430,23 +440,17 @@ window.__ModuleLoader__.load({
 
       return e('g', { key: keyPrefix },
         e('g', { transform: 'translate(' + pose.x + ' ' + pose.y + ') rotate(' + deg + ')' },
-          // Ground drop shadow
           e('rect', { x: -20, y: -11, width: 40, height: 31, rx: 6, fill: '#02080b', fillOpacity: 0.32 }),
-          // Left & right armored treads
           e('rect', { x: -19, y: -17, width: 37, height: 9, rx: 3, fill: '#0b1116' }),
           e('rect', { x: -19, y: 9, width: 37, height: 9, rx: 3, fill: '#0b1116' }),
           ...treadMarks,
-          // Armored hull
           e('rect', { x: -17, y: -12, width: 34, height: 24, rx: 3, fill: color, stroke: BOJI.outline, strokeWidth: 1.7 }),
-          // Rear shade plate, specular top line, engine grille
           e('rect', { x: -15, y: -10, width: 7, height: 20, rx: 2, fill: '#000000', fillOpacity: 0.19 }),
           e('line', { x1: -12, y1: -10, x2: 12, y2: -10, stroke: '#ffffff', strokeOpacity: 0.35, strokeWidth: 1 }),
           e('rect', { x: -12, y: -6, width: 3, height: 12, fill: '#0c1518', fillOpacity: 0.4 }),
-          // Gun barrel casing, core, muzzle sheen
           e('rect', { x: 4, y: -4.5, width: 26, height: 9, rx: 2, fill: '#0a121a' }),
           e('rect', { x: 5, y: -3, width: 23, height: 6, fill: color }),
           e('rect', { x: 26, y: -3.5, width: 3, height: 7, fill: '#e4f0d9', fillOpacity: 0.55 }),
-          // Turret shadow, dome, outline, cupola hatch
           e('circle', { cx: 0, cy: 2, r: 9.5, fill: '#000000', fillOpacity: 0.26 }),
           e('circle', { cx: 0, cy: 0, r: 9, fill: color, stroke: BOJI.outline, strokeWidth: 2 }),
           e('circle', { cx: -1, cy: 0, r: 3.2, fill: '#172124' })
@@ -468,7 +472,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    // Exact BOJI checkerboard floor tiles + registration dots & center crosshairs (paintArenaTile)
     function BojiFloor({ cols, rows, cellW, cellH, keyPrefix }) {
       const tiles = [];
       const dot1 = Math.round(cellW * (19 / 84));
@@ -505,7 +508,6 @@ window.__ModuleLoader__.load({
       return e('g', null, ...tiles);
     }
 
-    // Exact BOJI sculpted walls with drop shadow and highlight edge (paintArenaWall)
     function BojiWalls({ walls }) {
       const shadows = [];
       const bodies = [];
@@ -522,13 +524,11 @@ window.__ModuleLoader__.load({
       return e('g', null, ...shadows, ...bodies, ...edges);
     }
 
-    // Exact BOJI standard shells (#252822 core + #474a40 specular + subtle trail from previous frame)
     function BojiBullets({ bullets, prevBullets }) {
       const list = (bullets ?? []).filter(b => Number.isFinite(b.x) && Number.isFinite(b.y));
       const prev = (prevBullets ?? []).filter(b => Number.isFinite(b.x) && Number.isFinite(b.y));
       return e('g', null,
         ...list.map((b, idx) => {
-          // Match nearest prior bullet within plausible single-sample travel distance for motion trail
           let trailFrom = null;
           let bestDistSq = 95 * 95;
           for (let j = 0; j < prev.length; j++) {
@@ -554,12 +554,40 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function PreviewBoard({ scene, error }) {
+    function PreviewVectors({ self, controls }) {
+      if (!self || !controls) return null;
+      const sx = Number(controls.stickX ?? 0);
+      const sy = Number(controls.stickY ?? 0);
+      const ax = Number(controls.aimX ?? 0);
+      const ay = Number(controls.aimY ?? 0);
+      const stickLen = Math.hypot(sx, sy);
+      const aimLen = Math.hypot(ax, ay);
+      return e('g', null,
+        stickLen >= 0.1
+          ? e('line', {
+              x1: self.x, y1: self.y,
+              x2: self.x + (sx / stickLen) * Math.min(46, 24 + stickLen * 22),
+              y2: self.y + (sy / stickLen) * Math.min(46, 24 + stickLen * 22),
+              stroke: BOJI.pilotColor, strokeWidth: 2.6, strokeDasharray: '5 3', strokeLinecap: 'round'
+            })
+          : null,
+        aimLen >= 0.1
+          ? e('line', {
+              x1: self.x, y1: self.y,
+              x2: self.x + (ax / aimLen) * 52,
+              y2: self.y + (ay / aimLen) * 52,
+              stroke: BOJI.accent, strokeWidth: 2, strokeLinecap: 'round', opacity: 0.85
+            })
+          : null
+      );
+    }
+
+    function PreviewBoard({ scene, error, meta }) {
       if (error) {
         return e('div', { style: styles.alert('danger'), role: 'alert' }, '预演失败：', error);
       }
       if (!scene) {
-        return e('p', { style: styles.muted }, '调用 tank_agent_preview 后可在此查看三个固定局面的单步动作与坐标反馈。');
+        return e('p', { style: styles.muted }, '调用 tank_agent_preview 或在「训练场演示」点击预演后，可在此查看三个固定局面的单步控制、开销与向量反馈。');
       }
       const cell = scene.self && Number(scene.self.y) / (scene.id === 'returning_shot' ? 2.5 : 1.5);
       if (!Number.isFinite(cell) || cell <= 0) {
@@ -577,6 +605,8 @@ window.__ModuleLoader__.load({
         { x: 2 * cell - half, y: cell - half, w: wallThick, h: cell + wallThick, axis: 'v' },
         { x: 2 * cell - half, y: 2 * cell - half, w: 3 * cell + wallThick, h: wallThick, axis: 'h' }
       ];
+      const costLimit = meta?.celCostLimit ?? 8000;
+      const queryLimit = meta?.queryUnitLimit ?? 192;
       return e(React.Fragment, null,
         e('div', { style: styles.arenaFrame },
           e('svg', {
@@ -588,6 +618,7 @@ window.__ModuleLoader__.load({
             BojiFloor({ cols: 5, rows: 3, cellW: cell, cellH: cell, keyPrefix: 'pv' }),
             BojiWalls({ walls: previewWalls }),
             e('rect', { x: 1, y: 1, width: W - 2, height: H - 2, fill: 'none', stroke: BOJI.rim, strokeWidth: 2 }),
+            PreviewVectors({ self: scene.self, controls: scene.controls }),
             BojiTank({ pose: scene.self, color: BOJI.pilotColor, label: '己方', alive: true, keyPrefix: 'self' }),
             ...(scene.opponents ?? []).map((opp, idx) =>
               BojiTank({ pose: opp, color: BOJI.opponentColor, label: '对手', alive: true, keyPrefix: 'opp-' + idx })),
@@ -595,10 +626,26 @@ window.__ModuleLoader__.load({
           )
         ),
         e('p', { style: { ...styles.muted, marginTop: 8 } }, scene.summary || scene.id),
+        // Upstream execution budget diagnostics (celCost / 8000, queryUnits / 192)
+        e('div', { style: { ...styles.row, margin: '4px 0 6px' } },
+          scene.celCost !== undefined
+            ? e('span', { style: styles.badge(scene.celCost > costLimit * 0.85 ? 'warn' : 'info') }, 'CEL 开销 ' + scene.celCost + '/' + costLimit)
+            : null,
+          scene.queryUnits !== undefined
+            ? e('span', { style: styles.badge(scene.queryUnits > queryLimit * 0.85 ? 'warn' : 'info') }, '查询点 ' + scene.queryUnits + '/' + queryLimit)
+            : null,
+          scene.controls
+            ? e('span', { style: styles.badge('neutral') }, 'stick ' + formatVec(scene.controls.stickX, scene.controls.stickY))
+            : null,
+          scene.controls
+            ? e('span', { style: styles.badge('neutral') }, 'aim ' + formatVec(scene.controls.aimX, scene.controls.aimY))
+            : null,
+          scene.controls?.aimOnly ? e('span', { style: styles.badge('warn') }, 'aimOnly') : null
+        ),
         scene.error
           ? e('div', { style: styles.alert('danger'), role: 'alert' }, '脚本错误：', scene.error)
-          : e('div', { style: { ...styles.row, marginTop: 4 } },
-              e('span', { style: styles.caption }, '本步动作：'),
+          : e('div', { style: { ...styles.row, marginTop: 2 } },
+              e('span', { style: styles.caption }, '按键：'),
               ...CONTROL_LABELS.map(([key, label]) => {
                 const active = Boolean(scene.controls?.[key]);
                 return e('span', { key, style: styles.badge(active ? 'ok' : 'neutral') }, label);
@@ -632,15 +679,65 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // Exact 7-column BOJI round table from BojiAI/tank /training page
+    function BojiRoundTable({ rounds, onWatchRound }) {
+      if (!rounds || !rounds.length) return null;
+      return e('table', { style: styles.table },
+        e('thead', null,
+          e('tr', null,
+            e('th', { style: styles.th }, '地图'),
+            e('th', { style: styles.th }, '出生点'),
+            e('th', { style: styles.th }, '结果'),
+            e('th', { style: styles.th }, '用时'),
+            e('th', { style: styles.th }, '击杀'),
+            e('th', { style: styles.th }, '阵亡'),
+            e('th', { style: styles.th }, '自毁'),
+            onWatchRound ? e('th', { style: styles.th }, '回放') : null
+          )
+        ),
+        e('tbody', null,
+          ...rounds.map((rd, idx) => {
+            const label = rd.reason === 'timeout' ? '超时平局'
+              : rd.reason === 'mutual_elimination' ? '同时出局'
+              : (OUTCOME_LABELS[rd.result] ?? rd.result);
+            return e('tr', { key: idx },
+              e('td', { style: { ...styles.td, ...styles.mono } }, rd.seed),
+              e('td', { style: styles.td }, rd.start === 1 ? 'A' : 'B'),
+              e('td', { style: styles.td },
+                e('span', { style: styles.badge(rd.result === 'win' ? 'ok' : rd.result === 'error' ? 'danger' : rd.result === 'draw' ? 'warn' : 'neutral') }, label)
+              ),
+              e('td', { style: { ...styles.td, ...styles.mono } }, (rd.seconds ?? 0) + 's'),
+              e('td', { style: { ...styles.td, ...styles.mono } }, rd.eliminations ?? 0),
+              e('td', { style: { ...styles.td, ...styles.mono } }, rd.deaths ?? 0),
+              e('td', { style: { ...styles.td, ...styles.mono } },
+                (rd.selfDestructs ?? 0) > 0
+                  ? e('span', { style: styles.badge('danger') }, rd.selfDestructs)
+                  : 0
+              ),
+              onWatchRound
+                ? e('td', { style: styles.td },
+                    e('button', { style: styles.btnFlat, onClick: () => onWatchRound(rd) }, '回放')
+                  )
+                : null
+            );
+          })
+        )
+      );
+    }
+
     function TierResultsTable({ rows, expandedTier, onToggleTier }) {
       if (!rows || !rows.length) return null;
       const total = sumCounts(rows);
+      const totalSelfDestructs = rows.reduce((sum, row) => {
+        const sd = row.totals?.selfDestructs ?? (row.rounds ?? []).reduce((a, r) => a + (r.selfDestructs ?? 0), 0);
+        return sum + sd;
+      }, 0);
       return e('table', { style: styles.table },
         e('thead', null,
           e('tr', null,
             e('th', { style: styles.th }, '陪练'),
             e('th', { style: styles.th }, '胜／负／平'),
-            e('th', { style: styles.th }, '错误'),
+            e('th', { style: styles.th }, '自毁/错'),
             e('th', { style: styles.th }, '详情')
           )
         ),
@@ -648,13 +745,16 @@ window.__ModuleLoader__.load({
           ...rows.flatMap(row => {
             const isOpen = expandedTier === row.opponent;
             const c = row.counts ?? {};
+            const sd = row.totals?.selfDestructs ?? (row.rounds ?? []).reduce((a, r) => a + (r.selfDestructs ?? 0), 0);
             const mainRow = e('tr', { key: row.opponent },
               e('td', { style: { ...styles.td, fontWeight: 650 } }, TIER_LABELS[row.opponent] ?? row.opponent),
               e('td', { style: { ...styles.td, ...styles.mono, fontWeight: 700 } }, [c.win ?? 0, c.loss ?? 0, c.draw ?? 0].join('／')),
               e('td', { style: styles.td },
                 c.error
-                  ? e('span', { style: styles.badge('danger') }, c.error + ' 局')
-                  : e('span', { style: styles.badge('ok') }, '0')
+                  ? e('span', { style: styles.badge('danger') }, '错 ' + c.error)
+                  : sd > 0
+                    ? e('span', { style: styles.badge('warn') }, '自毁 ' + sd)
+                    : e('span', { style: styles.badge('ok') }, '0')
               ),
               e('td', { style: styles.td },
                 row.rounds?.length
@@ -666,31 +766,19 @@ window.__ModuleLoader__.load({
               )
             );
             if (!isOpen || !row.rounds?.length) return [mainRow];
+            const failures = row.rounds.flatMap(rd => (rd.failures ?? []).map(f => ({ seed: rd.seed, start: rd.start, ...f })));
             const detailRow = e('tr', { key: row.opponent + '-detail' },
-              e('td', { colSpan: 4, style: { ...styles.td, background: BOJI.sunken, padding: '7px 9px' } },
-                ...row.rounds.map((rd, idx) =>
-                  e('div', {
-                    key: idx,
-                    style: {
-                      fontSize: 11.5,
-                      padding: '4px 0',
-                      borderBottom: idx < row.rounds.length - 1 ? '1px dashed ' + BOJI.ruleStrong : 'none'
-                    }
-                  },
-                    e('span', { style: styles.mono }, '地图 ' + rd.seed + ' · 出生位 ' + (rd.start === 1 ? 'A' : 'B') + ' · '),
-                    e('span', { style: styles.badge(rd.result === 'win' ? 'ok' : rd.result === 'error' ? 'danger' : rd.result === 'draw' ? 'warn' : 'neutral') },
-                      OUTCOME_LABELS[rd.result] ?? rd.result
-                    ),
-                    e('span', { style: { marginLeft: 6, color: BOJI.copy } },
-                      (rd.seconds ?? 0) + 's · ' + (rd.reason || '—')
-                    ),
-                    rd.failures?.length
-                      ? e('div', { style: { color: BOJI.dangerInk, marginTop: 2, fontWeight: 500 } },
-                          rd.failures.map(f => (f.side === 'pilot' ? '脚本错误：' : '陪练：') + f.message).join('；')
+              e('td', { colSpan: 4, style: { ...styles.td, background: BOJI.sunken, padding: '6px 6px' } },
+                e(BojiRoundTable, { rounds: row.rounds }),
+                failures.length
+                  ? e('div', { style: { ...styles.alert('danger'), marginTop: 6, marginBottom: 0 } },
+                      ...failures.map((f, i) =>
+                        e('div', { key: i, style: { fontSize: 11 } },
+                          '地图 ' + f.seed + ' 出生点 ' + (f.start === 1 ? 'A' : 'B') + (f.tick !== null ? ' 第 ' + f.tick + ' 步' : '') + ' · ' + f.message
                         )
-                      : null
-                  )
-                )
+                      )
+                    )
+                  : null
               )
             );
             return [mainRow, detailRow];
@@ -698,7 +786,15 @@ window.__ModuleLoader__.load({
           e('tr', { key: 'total', style: { background: BOJI.tableLeader, fontWeight: 750 } },
             e('td', { style: styles.td }, '合计'),
             e('td', { style: { ...styles.td, ...styles.mono } }, total.win + ' 胜 ' + total.loss + ' 负 ' + total.draw + ' 平'),
-            e('td', { style: styles.td }, total.error ? total.error + ' 错' : '0'),
+            e('td', { style: styles.td },
+              total.error && totalSelfDestructs
+                ? '错 ' + total.error + ' / 自毁 ' + totalSelfDestructs
+                : total.error
+                  ? '错 ' + total.error
+                  : totalSelfDestructs
+                    ? '自毁 ' + totalSelfDestructs
+                    : '0'
+            ),
             e('td', { style: styles.td }, (total.win + total.loss + total.draw + total.error) + ' 局')
           )
         )
@@ -896,6 +992,7 @@ window.__ModuleLoader__.load({
       const [err, setErr] = React.useState('');
       const [activeTab, setActiveTab] = React.useState('prepared');
       const [sceneIdx, setSceneIdx] = React.useState(0);
+      const [demoSceneIdx, setDemoSceneIdx] = React.useState(0);
       const [refreshTick, setRefreshTick] = React.useState(0);
       const [checkingService, setCheckingService] = React.useState(false);
       const [expandedPrepTier, setExpandedPrepTier] = React.useState('');
@@ -905,6 +1002,16 @@ window.__ModuleLoader__.load({
       const [selectedSlotIdx, setSelectedSlotIdx] = React.useState(0);
       const [copiedKey, setCopiedKey] = React.useState('');
       const [showPrompts, setShowPrompts] = React.useState(false);
+
+      // Demo training playground state (mirrors BojiAI/tank /training page)
+      const [demoAssets, setDemoAssets] = React.useState(false);
+      const [demoSource, setDemoSource] = React.useState('');
+      const [demoOpponent, setDemoOpponent] = React.useState('easy');
+      const [demoSeed, setDemoSeed] = React.useState('1729');
+      const [demoMaps, setDemoMaps] = React.useState(2);
+      const [demoBusy, setDemoBusy] = React.useState('');
+      const [demoMsg, setDemoMsg] = React.useState('');
+      const [showBuiltinRef, setShowBuiltinRef] = React.useState(false);
 
       React.useEffect(() => {
         const ctrl = new AbortController();
@@ -927,6 +1034,18 @@ window.__ModuleLoader__.load({
         return () => { ctrl.abort(); clearTimeout(timer); };
       }, [refreshTick]);
 
+      React.useEffect(() => {
+        if (activeTab !== 'playground' || demoAssets) return;
+        fetch('/api/tank-plugin/demo', { cache: 'no-store' })
+          .then(r => r.ok ? r.json() : null)
+          .then(assets => {
+            if (!assets) return;
+            setDemoAssets(assets);
+            if (!demoSource && assets.demoBot) setDemoSource(assets.demoBot);
+          })
+          .catch(() => {});
+      }, [activeTab, demoAssets]);
+
       function copyPrompt(key, text) {
         if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
           navigator.clipboard.writeText(text).then(() => {
@@ -936,19 +1055,59 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function runDemoAction(action) {
+        setDemoBusy(action);
+        setDemoMsg('');
+        try {
+          const payload = { action, source: demoSource || demoAssets?.demoBot || '{}' };
+          if (action === 'train') {
+            payload.opponent = demoOpponent;
+            payload.maps = Number(demoMaps) || 2;
+            const parsedSeed = Number(demoSeed);
+            if (demoSeed.trim() && Number.isSafeInteger(parsedSeed) && parsedSeed >= 1) payload.seed = parsedSeed;
+            payload.label = demoSource.trim() === (demoAssets?.sampleCel || '').trim() ? '静止基线' : 'BOJI 演示机器人';
+          }
+          if (action === 'local_referee') {
+            payload.sourceA = demoAssets?.sampleCel || '{}';
+            payload.sourceB = demoSource || demoAssets?.demoBot || '{}';
+            payload.labelA = '静止基线 (sample.cel)';
+            payload.labelB = '当前演示脚本';
+            payload.maps = 2;
+          }
+          const res = await fetch('/api/tank-plugin/demo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const body = await res.json();
+          if (!res.ok) throw new Error(body?.message || ('HTTP ' + res.status));
+          if (action === 'train' && body.report?.seed) setDemoSeed(String(body.report.seed));
+          setDemoMsg(action === 'preview' ? '预演完成（3 个固定局面）。' : action === 'local_referee' ? '本地裁判 A/B 互打完成。' : '演示训练完成（' + (body.report?.rounds?.length ?? 0) + ' 回合）。');
+          setRefreshTick(t => t + 1);
+        } catch (error) {
+          setDemoMsg('失败：' + (error?.message ?? error));
+        } finally {
+          setDemoBusy('');
+        }
+      }
+
       const prep = data?.preparedRun ?? null;
       const firstDraft = data?.firstDraft ?? null;
+      const demoPractice = data?.demoPractice ?? null;
       const previewList = prep?.preview ?? data?.preview ?? [];
       const trainingList = prep?.training ?? data?.training ?? [];
+      const localMatches = prep?.localMatches ?? [];
       const preparedResult = prep?.result ?? data?.result ?? null;
       const activeMode = data?.activeMode ?? (preparedResult ? 'prepared' : 'idle');
       const activeStage = data?.stage ?? preparedResult?.status ?? 'idle';
       const activeModel = (activeMode === 'first_draft' ? firstDraft?.modelId : (preparedResult?.modelId ?? prep?.modelId)) ?? null;
       const service = data?.service ?? null;
       const liveSlots = data?.replays?.liveSlots ?? [];
-      const hasLiveReplay = Boolean(data?.replays?.liveAvailable ?? data?.replayAvailable);
+      const evalLiveSlots = liveSlots.filter(s => s.mode !== 'demo');
+      const demoLiveSlots = liveSlots.filter(s => s.mode === 'demo');
+      const hasAnyLiveReplay = liveSlots.length > 0;
       const hasDemoReplay = Boolean(data?.replays?.demoAvailable ?? data?.demoAvailable);
-      const effectiveReplaySource = replaySource === 'auto' ? (hasLiveReplay ? 'live' : 'demo') : replaySource;
+      const effectiveReplaySource = replaySource === 'auto' ? (hasAnyLiveReplay ? 'live' : 'demo') : replaySource;
       const activeLiveSlot = liveSlots[selectedSlotIdx] ?? liveSlots[0] ?? null;
       const liveReplayUrl = activeLiveSlot
         ? '/api/tank-plugin/replay?mode=' + encodeURIComponent(activeLiveSlot.mode) +
@@ -960,6 +1119,8 @@ window.__ModuleLoader__.load({
       const checklist = prep?.freezeChecklist ?? null;
       const previewCalls = prep?.previewCalls ?? preparedResult?.previewCalls ?? 0;
       const trainingCalls = prep?.trainingCalls ?? preparedResult?.trainingCalls ?? trainingList.length;
+      const localRoundsPlanned = prep?.localRoundsPlanned ?? preparedResult?.localRoundsPlanned ?? 0;
+      const localRefereeAvailable = Boolean(data?.localRefereeAvailable ?? prep?.localRefereeAvailable);
       const holdoutRows = preparedResult?.rows ?? prep?.holdoutRows ?? [];
 
       return e('main', { style: styles.root },
@@ -972,15 +1133,18 @@ window.__ModuleLoader__.load({
             ),
             e('span', { style: styles.badge(stageTone(activeStage), true) }, STAGE_LABELS[activeStage] ?? activeStage)
           ),
-          e('p', { style: styles.subtitle }, '固定迷宫 1v1 CEL 策略评测 · 代码生成、工具使用、反馈迭代与未见地图泛化'),
+          e('p', { style: styles.subtitle }, '固定迷宫 1v1 CEL 策略评测 · 预演 / 本地裁判自博弈 / 陪练训练 / 留出裁决'),
           e('div', { style: { ...styles.between, marginTop: 10 } },
             e('div', { style: styles.row },
               e('span', { style: styles.badge(activeModel ? 'info' : 'neutral', true) }, '模型：' + (activeModel || '待识别')),
               service?.reachable === true
-                ? e('span', { style: styles.badge('ok', true) }, '本地服务在线')
+                ? e('span', { style: styles.badge('ok', true) }, '游戏服务在线')
                 : service?.reachable === false
-                  ? e('span', { style: styles.badge('warn', true) }, '本地服务未启动')
-                  : e('span', { style: styles.badge('neutral', true) }, '服务未检测')
+                  ? e('span', { style: styles.badge('warn', true) }, '游戏服务未启动')
+                  : e('span', { style: styles.badge('neutral', true) }, '服务未检测'),
+              localRefereeAvailable
+                ? e('span', { style: styles.badge('ok', true) }, '本地裁判就绪')
+                : e('span', { style: styles.badge('neutral', true) }, '无本地裁判')
             ),
             e('div', { style: styles.row },
               e('button', {
@@ -1009,16 +1173,17 @@ window.__ModuleLoader__.load({
                   copiedKey === 'first' ? '已复制首稿直测指令' : '复制首稿直测指令'
                 )
               ),
-              e('span', { style: styles.caption }, '提示：播放内置历史示例无需启动本地游戏服务；现场评测需先启动固定提交版本的本地游戏服务。')
+              e('span', { style: styles.caption }, '提示：想直接用内置机器人代码体验流程与实况回放，可切换到「训练场演示」标签页一键试跑。')
             )
           : null,
 
         err ? e('div', { style: styles.alert('danger'), role: 'alert' }, err) : null,
 
-        // BOJI top-level underline navigation bar
+        // BOJI 5-tab navigation bar
         e('nav', { style: styles.tabBar, 'aria-label': '评测视图切换' },
           e('button', { style: styles.tabBtn(activeTab === 'prepared'), onClick: () => setActiveTab('prepared') }, '准备后评测'),
           e('button', { style: styles.tabBtn(activeTab === 'first_draft'), onClick: () => setActiveTab('first_draft') }, '首稿直测'),
+          e('button', { style: styles.tabBtn(activeTab === 'playground'), onClick: () => setActiveTab('playground') }, '训练场演示'),
           e('button', { style: styles.tabBtn(activeTab === 'replay'), onClick: () => setActiveTab('replay') }, '对局回放'),
           e('button', { style: styles.tabBtn(activeTab === 'references'), onClick: () => setActiveTab('references') }, '参考成绩')
         ),
@@ -1038,9 +1203,10 @@ window.__ModuleLoader__.load({
                 e('div', { style: styles.row },
                   e('span', { style: styles.badge(prep?.id ? 'ok' : 'neutral') }, '1. 准备'),
                   e('span', { style: styles.badge(previewCalls > 0 ? 'info' : 'neutral') }, '2. 预演 ' + previewCalls + '/4'),
-                  e('span', { style: styles.badge(trainingCalls > 0 ? 'info' : 'neutral') }, '3. 训练 ' + trainingCalls + '/8'),
+                  e('span', { style: styles.badge(localRoundsPlanned > 0 ? 'info' : 'neutral') }, '3. 本地自博弈 ' + localRoundsPlanned + '/256'),
+                  e('span', { style: styles.badge(trainingCalls > 0 ? 'info' : 'neutral') }, '4. 在线训练 ' + trainingCalls + '/8'),
                   e('span', { style: styles.badge(preparedResult?.status === 'complete' ? 'ok' : prep?.currentHoldoutOpponent ? 'info' : 'neutral') },
-                    '4. 留出 ' + holdoutRows.length + '/3 档' + (prep?.currentHoldoutOpponent ? '（正在测 ' + TIER_LABELS[prep.currentHoldoutOpponent] + '）' : '')
+                    '5. 留出 ' + holdoutRows.length + '/3 档' + (prep?.currentHoldoutOpponent ? '（正在测 ' + TIER_LABELS[prep.currentHoldoutOpponent] + '）' : '')
                   )
                 ),
                 checklist
@@ -1082,7 +1248,7 @@ window.__ModuleLoader__.load({
                       e('p', { style: styles.muted },
                         '模型：' + (preparedResult.modelId || '未指定') +
                         (preparedResult.sourceSha256 ? ' · 源码 #' + preparedResult.sourceSha256.slice(0, 8) : '') +
-                        ' · 预演 ' + (preparedResult.previewCalls ?? previewCalls) + ' 次 · 训练 ' + (preparedResult.trainingCalls ?? trainingCalls) + ' 次'
+                        ' · 预演 ' + (preparedResult.previewCalls ?? previewCalls) + ' 次 · 本地裁判 ' + (preparedResult.localRoundsPlanned ?? localRoundsPlanned) + ' 回合 · 在线训练 ' + (preparedResult.trainingCalls ?? trainingCalls) + ' 次'
                       ),
                       preparedResult.reason
                         ? e('div', { style: styles.alert(preparedResult.status === 'script_error' ? 'danger' : 'warn'), role: 'alert' },
@@ -1096,8 +1262,8 @@ window.__ModuleLoader__.load({
                       }),
                       e(SameModelReference, { run: preparedResult, catalog: data?.prepared }),
                       e('div', { style: { ...styles.row, marginTop: 10 } },
-                        hasLiveReplay
-                          ? e('button', { style: styles.btnPrimary, onClick: () => { setReplaySource('live'); setActiveTab('replay'); } }, '查看本次实时回放')
+                        evalLiveSlots.length > 0
+                          ? e('button', { style: styles.btnPrimary, onClick: () => { setReplaySource('live'); setSelectedSlotIdx(0); setActiveTab('replay'); } }, '查看本次实时回放')
                           : null,
                         hasDemoReplay
                           ? e('button', { style: styles.btn, onClick: () => { setDemoAutoLoad(true); setReplaySource('demo'); setActiveTab('replay'); } }, '播放内置 6.3 Astra 示例回放')
@@ -1105,10 +1271,13 @@ window.__ModuleLoader__.load({
                       )
                     )
                   : e(React.Fragment, null,
-                      e('p', { style: styles.muted }, '尚未完成冻结留出评测。可先点击下方按钮播放内置历史示例，或在会话中触发完整评测。'),
-                      hasDemoReplay
-                        ? e('button', { style: styles.btnPrimary, onClick: () => { setDemoAutoLoad(true); setReplaySource('demo'); setActiveTab('replay'); } }, '加载 6.3 Astra 示例回放')
-                        : null
+                      e('p', { style: styles.muted }, '尚未完成冻结留出评测。可先点击下方按钮播放历史示例，或进入「训练场演示」直接用演示机器人现场跑一局。'),
+                      e('div', { style: { ...styles.row, marginTop: 6 } },
+                        hasDemoReplay
+                          ? e('button', { style: styles.btnPrimary, onClick: () => { setDemoAutoLoad(true); setReplaySource('demo'); setActiveTab('replay'); } }, '加载 6.3 Astra 示例回放')
+                          : null,
+                        e('button', { style: styles.btn, onClick: () => setActiveTab('playground') }, '用演示机器人试跑')
+                      )
                     )
               ),
 
@@ -1132,12 +1301,54 @@ window.__ModuleLoader__.load({
                       )
                     )
                   : null,
-                e(PreviewBoard, { scene: previewList[sceneIdx], error: prep?.previewError })
+                e(PreviewBoard, { scene: previewList[sceneIdx], error: prep?.previewError, meta: prep?.previewMeta })
+              ),
+
+              // Local Referee Self-Play History (boji-referee A vs B, 256 planned rounds max)
+              e('section', { style: styles.card },
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '本地裁判自博弈（旧版 vs 新版 · 上限 256 回合）'),
+                  e('span', { style: styles.badge(localRoundsPlanned > 0 ? 'info' : 'neutral') }, localRoundsPlanned + '/256 回合')
+                ),
+                localMatches.length
+                  ? e('table', { style: styles.table },
+                      e('thead', null,
+                        e('tr', null,
+                          e('th', { style: styles.th }, '#'),
+                          e('th', { style: styles.th }, '对阵 (A vs B)'),
+                          e('th', { style: styles.th }, '回合'),
+                          e('th', { style: styles.th }, 'B 胜/负/平'),
+                          e('th', { style: styles.th }, '自毁 A/B')
+                        )
+                      ),
+                      e('tbody', null,
+                        ...localMatches.map((m, idx) => {
+                          const tA = m.summary?.totals?.[0];
+                          const tB = m.summary?.totals?.[1];
+                          return e('tr', { key: idx },
+                            e('td', { style: styles.td }, m.index ?? (idx + 1)),
+                            e('td', { style: { ...styles.td, ...styles.mono } }, m.labelA + ' vs ' + m.labelB),
+                            e('td', { style: { ...styles.td, ...styles.mono } }, m.plannedRounds),
+                            e('td', { style: { ...styles.td, ...styles.mono, fontWeight: 700 } },
+                              tB ? [tB.wins, tB.losses, tB.draws].join('／') : (m.error ? '失败' : '—')
+                            ),
+                            e('td', { style: { ...styles.td, ...styles.mono } },
+                              tA && tB ? (tA.selfDestructs + '/' + tB.selfDestructs) : '—'
+                            )
+                          );
+                        })
+                      )
+                    )
+                  : e('p', { style: styles.muted },
+                      localRefereeAvailable
+                        ? '本地裁判 boji-referee 已就绪。Agent 可在准备阶段调用 tank_agent_local_referee 让新旧版本同图互打（最多计划 256 回合），筛选后再消耗在线训练预算。'
+                        : '未配置 DSH_TANK_REFEREE_BIN 本地裁判（可用 build-referee.sh 从固定提交编译 boji-referee 启用）。未配置时 Agent 按上游规则走无本地裁判分支。'
+                    )
               ),
 
               e('section', { style: styles.card },
                 e('div', { style: styles.sectionHeading },
-                  e('h3', { style: styles.cardTitle }, '准备阶段 · 训练记录（每组 8 图 16 局）')
+                  e('h3', { style: styles.cardTitle }, '准备阶段 · 在线陪练记录（每组 8 图 16 局）')
                 ),
                 trainingList.length
                   ? e(React.Fragment, null,
@@ -1149,6 +1360,7 @@ window.__ModuleLoader__.load({
                             e('th', { style: styles.th }, '版本'),
                             e('th', { style: styles.th }, '种子 / 陪练'),
                             e('th', { style: styles.th }, '胜／负／平'),
+                            e('th', { style: styles.th }, '自毁'),
                             e('th', { style: styles.th }, '状态')
                           )
                         ),
@@ -1159,6 +1371,7 @@ window.__ModuleLoader__.load({
                               e('td', { style: { ...styles.td, ...styles.mono } }, t.rev ? 'v' + t.rev : '—'),
                               e('td', { style: styles.td }, t.seed + ' · ' + (TIER_LABELS[t.opponent] ?? t.opponent)),
                               e('td', { style: { ...styles.td, ...styles.mono, fontWeight: 700 } }, formatCounts(t.counts)),
+                              e('td', { style: { ...styles.td, ...styles.mono } }, t.totals?.selfDestructs ?? 0),
                               e('td', { style: styles.td },
                                 t.status === 'script_error' || t.status === 'invalid' || t.error
                                   ? e('span', { style: styles.badge('danger'), title: t.error || '' }, '脚本错误')
@@ -1229,7 +1442,179 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 3: REPLAY VIEWER (BOJI paper arena!)
+        // TAB 3: BOJI INTERACTIVE TRAINING PLAYGROUND & DEMO BOT (mirrors BojiAI/tank /training)
+        activeTab === 'playground'
+          ? e(React.Fragment, null,
+              e('div', { style: styles.alert('warn') },
+                '演示训练场（对应参考仓库 /training）：直接用随包演示机器人或自定义 CEL 现场试跑，体验单步预演、7 列战绩表、本地裁判互打与 BOJI 实况回放。演示结果完全隔离，不计入任何模型基准。'
+              ),
+
+              e('section', { style: styles.card },
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, 'CEL 策略源码与演示机器人'),
+                  e('div', { style: styles.row },
+                    e('button', {
+                      style: styles.btnFlat,
+                      onClick: () => { if (demoAssets?.demoBot) setDemoSource(demoAssets.demoBot); }
+                    }, '载入演示机器人'),
+                    e('button', {
+                      style: styles.btnFlat,
+                      onClick: () => { if (demoAssets?.sampleCel) setDemoSource(demoAssets.sampleCel); }
+                    }, '静止基线 {}'),
+                    e('button', {
+                      style: styles.btnFlat,
+                      onClick: () => setShowBuiltinRef(!showBuiltinRef)
+                    }, showBuiltinRef ? '收起官方 builtin.cel' : '对照官方 builtin.cel')
+                  )
+                ),
+                showBuiltinRef && demoAssets?.builtinReference
+                  ? e('div', { style: { marginBottom: 10 } },
+                      e('div', { style: styles.alert('info') }, demoAssets.builtinNote),
+                      e('pre', { style: styles.codePre }, demoAssets.builtinReference)
+                    )
+                  : null,
+                e('textarea', {
+                  'aria-label': 'CEL 策略源码',
+                  value: demoSource,
+                  onChange: ev => setDemoSource(ev.target.value),
+                  spellCheck: false,
+                  style: styles.textarea
+                }),
+                e('div', { style: { ...styles.row, marginTop: 8 } },
+                  e('label', { style: { fontSize: 12, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 5 } },
+                    '陪练难度',
+                    e('select', {
+                      value: demoOpponent,
+                      onChange: ev => setDemoOpponent(ev.target.value),
+                      style: styles.input
+                    },
+                      e('option', { value: 'dumb' }, '轻松 (dumb)'),
+                      e('option', { value: 'easy' }, '简单 (easy)'),
+                      e('option', { value: 'normal' }, '普通 (normal)'),
+                      e('option', { value: 'hard' }, '凶猛 (hard)')
+                    )
+                  ),
+                  e('label', { style: { fontSize: 12, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 5 } },
+                    '地图数',
+                    e('select', {
+                      value: String(demoMaps),
+                      onChange: ev => setDemoMaps(Number(ev.target.value)),
+                      style: styles.input
+                    },
+                      e('option', { value: '1' }, '1 图 (2 局·采回放)'),
+                      e('option', { value: '2' }, '2 图 (4 局·采回放)'),
+                      e('option', { value: '8' }, '8 图 (16 局·标准训练)')
+                    )
+                  ),
+                  e('label', { style: { fontSize: 12, fontWeight: 650, display: 'flex', alignItems: 'center', gap: 5 } },
+                    '种子',
+                    e('input', {
+                      type: 'text',
+                      value: demoSeed,
+                      placeholder: '留空随机',
+                      onChange: ev => setDemoSeed(ev.target.value),
+                      style: { ...styles.input, width: 78 }
+                    })
+                  )
+                ),
+                e('div', { style: { ...styles.row, marginTop: 10 } },
+                  e('button', {
+                    style: styles.btnPrimary,
+                    disabled: Boolean(demoBusy),
+                    onClick: () => runDemoAction('train')
+                  }, demoBusy === 'train' ? '训练模拟中…' : '开始演示训练'),
+                  e('button', {
+                    style: styles.btn,
+                    disabled: Boolean(demoBusy),
+                    onClick: () => runDemoAction('preview')
+                  }, demoBusy === 'preview' ? '预演中…' : '单步预演 (3 局面)'),
+                  localRefereeAvailable
+                    ? e('button', {
+                        style: styles.btn,
+                        disabled: Boolean(demoBusy),
+                        onClick: () => runDemoAction('local_referee')
+                      }, demoBusy === 'local_referee' ? '裁判互打中…' : '本地裁判互打 (vs 静止)')
+                    : null
+                ),
+                demoMsg ? e('div', { style: styles.alert(demoMsg.startsWith('失败') ? 'danger' : 'info') }, demoMsg) : null
+              ),
+
+              demoPractice?.preview?.length || demoPractice?.previewError
+                ? e('section', { style: styles.card },
+                    e('div', { style: styles.sectionHeading },
+                      e('h3', { style: styles.cardTitle }, '演示单步预演（3 个固定局面）'),
+                      e('div', { style: styles.row },
+                        ...(demoPractice.preview ?? []).map((z, idx) =>
+                          e('button', {
+                            key: z.id ?? idx,
+                            style: demoSceneIdx === idx ? styles.btnPrimary : styles.btnFlat,
+                            onClick: () => setDemoSceneIdx(idx)
+                          }, '局面 ' + (idx + 1))
+                        )
+                      )
+                    ),
+                    e(PreviewBoard, { scene: demoPractice.preview?.[demoSceneIdx], error: demoPractice.previewError, meta: demoPractice.previewMeta })
+                  )
+                : null,
+
+              demoPractice?.localMatch
+                ? e('section', { style: styles.card },
+                    e('div', { style: styles.sectionHeading },
+                      e('h3', { style: styles.cardTitle }, '演示本地裁判互打（boji-referee）'),
+                      e('span', { style: styles.badge('ok') }, demoPractice.localMatch.maps * 2 + ' 回合')
+                    ),
+                    demoPractice.localMatch.summary?.totals
+                      ? e('p', { style: styles.muted },
+                          demoPractice.localMatch.labelA + ' vs ' + demoPractice.localMatch.labelB + ' · ' +
+                          'B 方 ' + demoPractice.localMatch.summary.totals[1].wins + ' 胜 ' +
+                          demoPractice.localMatch.summary.totals[1].losses + ' 负 ' +
+                          demoPractice.localMatch.summary.totals[1].draws + ' 平（击杀 ' +
+                          demoPractice.localMatch.summary.totals[1].eliminations + '，自毁 ' +
+                          demoPractice.localMatch.summary.totals[1].selfDestructs + '）'
+                        )
+                      : e('p', { style: styles.muted }, demoPractice.localMatch.error || '互打结束')
+                  )
+                : null,
+
+              demoPractice?.report
+                ? e('section', { style: styles.card },
+                    e('div', { style: styles.sectionHeading },
+                      e('h3', { style: styles.cardTitle }, '演示训练结果（BOJI 原版 7 列报告）'),
+                      e('button', {
+                        style: styles.btnFlat,
+                        onClick: () => setDemoSeed(String(demoPractice.report.seed))
+                      }, '复用种子 ' + demoPractice.report.seed)
+                    ),
+                    e('p', { style: styles.muted },
+                      (TIER_LABELS[demoPractice.report.opponent] ?? demoPractice.report.opponent) +
+                      '陪练 · 起始地图 ' + demoPractice.report.seed + ' · ' +
+                      demoPractice.report.rounds.length + ' 回合 · ' +
+                      demoPractice.report.totals.wins + ' 胜 ' +
+                      demoPractice.report.totals.losses + ' 负 ' +
+                      demoPractice.report.totals.draws + ' 平（击杀 ' +
+                      demoPractice.report.totals.eliminations + '，阵亡 ' +
+                      demoPractice.report.totals.deaths + '，自毁 ' +
+                      demoPractice.report.totals.selfDestructs + '）'
+                    ),
+                    e(BojiRoundTable, {
+                      rounds: demoPractice.report.rounds,
+                      onWatchRound: demoLiveSlots.length
+                        ? rd => {
+                            const idx = liveSlots.findIndex(s => s.mode === 'demo' && s.seed === rd.seed && s.start === rd.start && s.opponent === demoPractice.report.opponent);
+                            if (idx >= 0) {
+                              setSelectedSlotIdx(idx);
+                              setReplaySource('live');
+                              setActiveTab('replay');
+                            }
+                          }
+                        : null
+                    })
+                  )
+                : null
+            )
+          : null,
+
+        // TAB 4: REPLAY VIEWER (BOJI paper arena!)
         activeTab === 'replay'
           ? e(React.Fragment, null,
               e('section', { style: styles.card },
@@ -1239,19 +1624,19 @@ window.__ModuleLoader__.load({
                     e('button', {
                       style: effectiveReplaySource === 'live' ? styles.btnPrimary : styles.btn,
                       onClick: () => setReplaySource('live')
-                    }, '本次实测回放' + (liveSlots.length ? ' (' + liveSlots.length + ')' : '')),
+                    }, '本次实况回放' + (liveSlots.length ? ' (' + liveSlots.length + ')' : '')),
                     e('button', {
                       style: effectiveReplaySource === 'demo' ? styles.btnPrimary : styles.btn,
                       onClick: () => setReplaySource('demo')
                     }, '内置历史示例')
                   )
                 ),
-                e('span', { style: styles.caption }, '本次实时回放与内置历史示例严格分离，不会自动互相替代。')
+                e('span', { style: styles.caption }, '实况回放（模型实测 / 演示试跑）与内置历史示例严格区分，不会互相替代。')
               ),
 
               effectiveReplaySource === 'live'
                 ? e('section', { style: styles.card },
-                    hasLiveReplay
+                    hasAnyLiveReplay
                       ? e(React.Fragment, null,
                           liveSlots.length > 1
                             ? e('div', { style: { ...styles.row, marginBottom: 10 } },
@@ -1261,7 +1646,7 @@ window.__ModuleLoader__.load({
                                     style: idx === selectedSlotIdx ? styles.btnPrimary : styles.btnFlat,
                                     onClick: () => setSelectedSlotIdx(idx)
                                   },
-                                    (slot.mode === 'first_draft' ? '首稿 ' : '留出 ') +
+                                    (slot.mode === 'first_draft' ? '首稿 ' : slot.mode === 'demo' ? '演示 ' : '留出 ') +
                                     slot.seed + ' · ' + (TIER_LABELS[slot.opponent] ?? slot.opponent) +
                                     ' · ' + (slot.start === 1 ? 'A' : 'B') +
                                     ' (' + (OUTCOME_LABELS[slot.outcome] ?? slot.outcome) + ')'
@@ -1271,22 +1656,27 @@ window.__ModuleLoader__.load({
                             : null,
                           e(ReplayPlayer, {
                             endpoint: liveReplayUrl,
-                            badgeText: '实时结果 · 当前实测策略',
-                            badgeTone: 'ok',
-                            headerNote: '已核对策略 SHA-256、地图种子、出生位与裁判结果一致。',
+                            badgeText: activeLiveSlot?.mode === 'demo' ? '演示试跑 · 非模型评测成绩' : '实时结果 · 当前实测策略',
+                            badgeTone: activeLiveSlot?.mode === 'demo' ? 'info' : 'ok',
+                            headerNote: activeLiveSlot?.mode === 'demo'
+                              ? '来自「训练场演示」的实时对局录帧，仅用于展示 BOJI 机器人与裁判回放。'
+                              : '已核对策略 SHA-256、地图种子、出生位与裁判结果一致。',
                             autoLoad: true
                           })
                         )
                       : e('div', null,
-                          e('span', { style: styles.badge('neutral') }, '暂无本次实时回放'),
+                          e('span', { style: styles.badge('neutral') }, '暂无本次实况回放'),
                           e('p', { style: { ...styles.muted, marginTop: 8 } },
                             data?.replayDirConfigured
-                              ? '已配置回放目录，但在完成首稿直测或冻结留出评测并由观测版游戏服务写出匹配帧文件后，回放才会出现在这里。'
-                              : '当前未配置 DSH_TANK_REPLAY_DIR，或运行的是标准版游戏服务。如需采集本次评测的实际对局回放，请按 README 使用 build-replay.sh 构建观测版服务并设置 DSH_TANK_REPLAY_DIR。'
+                              ? '已配置回放目录：完成一次模型评测或在「训练场演示」运行 1–2 图演示训练后，实况回放会自动出现在这里。'
+                              : '当前未配置 DSH_TANK_REPLAY_DIR，或运行的是标准版游戏服务。请按 README 使用 build-replay.sh 构建观测版服务并设置 DSH_TANK_REPLAY_DIR。'
                           ),
-                          hasDemoReplay
-                            ? e('button', { style: styles.btn, onClick: () => setReplaySource('demo') }, '切换到「内置历史示例」离线播放')
-                            : null
+                          e('div', { style: { ...styles.row, marginTop: 8 } },
+                            e('button', { style: styles.btnPrimary, onClick: () => setActiveTab('playground') }, '去「训练场演示」立即试跑'),
+                            hasDemoReplay
+                              ? e('button', { style: styles.btn, onClick: () => setReplaySource('demo') }, '播放内置 6.3 Astra 历史示例')
+                              : null
+                          )
                         )
                   )
                 : e('section', { style: styles.card },
@@ -1303,7 +1693,7 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 4: REFERENCE CATALOGS
+        // TAB 5: REFERENCE CATALOGS
         activeTab === 'references'
           ? e(React.Fragment, null,
               e('div', { style: styles.alert('info') },
@@ -1320,7 +1710,7 @@ window.__ModuleLoader__.load({
                       e('th', { style: styles.th }, '模型'),
                       e('th', { style: styles.th }, '简单'),
                       e('th', { style: styles.th }, '普通'),
-                      e('th', { style: styles.th }, '困难'),
+                      e('th', { style: styles.th }, '凶猛'),
                       e('th', { style: styles.th }, '合计 / 备注')
                     )
                   ),
@@ -1356,7 +1746,7 @@ window.__ModuleLoader__.load({
                       e('th', { style: styles.th }, '模型'),
                       e('th', { style: styles.th }, '简单'),
                       e('th', { style: styles.th }, '普通'),
-                      e('th', { style: styles.th }, '困难'),
+                      e('th', { style: styles.th }, '凶猛'),
                       e('th', { style: styles.th }, '合计 / 备注')
                     )
                   ),
@@ -1393,7 +1783,7 @@ window.__ModuleLoader__.load({
             id: KIND,
             order: 60,
             title: () => '模型能力评测',
-            description: () => '查看模型的首稿直测、准备预演、训练迭代、留出成绩、参考基线与 BOJI 实测回放'
+            description: () => '查看模型的首稿直测、准备预演、本地裁判自博弈、训练迭代、留出成绩与 BOJI 演示训练场'
           }]
         }), 'tank.tab');
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () =>

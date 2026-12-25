@@ -1,0 +1,314 @@
+// BOJI 公开接口演示策略（基于 docs/BOT_SCRIPTS.md 自定义函数 + CEL 入口）
+// 架构对照上游 builtin.cel：BFS 迷宫寻路 + 视距/提前量瞄准 + 炮弹规避 + 局部避障。
+// 仅供插件「训练场演示」与本地链路验证使用，不参与任何模型基准成绩，也不会在评测时提供给待测模型。
+
+func normAngle(a float64) float64 {
+    pi := 3.141592653589793
+    if a > pi {
+        a = a - 2.0 * pi
+    }
+    if a < -pi {
+        a = a + 2.0 * pi
+    }
+    return a
+}
+
+func clampVal(v float64, lo float64, hi float64) float64 {
+    if v < lo {
+        return lo
+    }
+    if v > hi {
+        return hi
+    }
+    return v
+}
+
+func drive(s snapshot, m memory, w workspace) decision {
+    me := s.self
+    nOpp := len(s.opponents)
+    if nOpp == 0 {
+        return decision{}
+    }
+
+    // 1. 选择最近的存活对手
+    bestIdx := 0
+    bestDist := s.opponents[0].distance
+    for i := range 8 {
+        if i >= nOpp {
+            break
+        }
+        if s.opponents[i].distance < bestDist {
+            bestDist = s.opponents[i].distance
+            bestIdx = i
+        }
+    }
+    enemy := s.opponents[bestIdx]
+
+    // 2. 使用 world.neighbors 做有界 BFS，找到朝向目标格的下一跳方向
+    cols := s.world.cols
+    rows := s.world.rows
+    cellSize := s.world.cellSize
+    nCells := cols * rows
+    myCol := floor(me.x / cellSize)
+    myRow := floor(me.y / cellSize)
+    if myCol < 0 { myCol = 0 }
+    if myCol >= cols { myCol = cols - 1 }
+    if myRow < 0 { myRow = 0 }
+    if myRow >= rows { myRow = rows - 1 }
+    myCell := myRow * cols + myCol
+
+    enCol := floor(enemy.x / cellSize)
+    enRow := floor(enemy.y / cellSize)
+    if enCol < 0 { enCol = 0 }
+    if enCol >= cols { enCol = cols - 1 }
+    if enRow < 0 { enRow = 0 }
+    if enRow >= rows { enRow = rows - 1 }
+    targetCell := enRow * cols + enCol
+
+    // 若附近有道具且比对手更近，优先去拾取
+    nPick := len(s.pickups)
+    if nPick > 0 {
+        for i := range 8 {
+            if i >= nPick {
+                break
+            }
+            p := s.pickups[i]
+            pd := hypot(p.x - me.x, p.y - me.y)
+            if pd < 170.0 && pd < enemy.distance * 0.85 {
+                pCol := floor(p.x / cellSize)
+                pRow := floor(p.y / cellSize)
+                if pCol >= 0 && pCol < cols && pRow >= 0 && pRow < rows {
+                    targetCell = pRow * cols + pCol
+                }
+                break
+            }
+        }
+    }
+
+    // 在工作区 w 中做轻量 BFS（dist 存于 [0..95]，队列存于 [128..223]）
+    // 以 targetCell 为源反向 BFS，直接读 myCell 的最小距离邻居
+    nextX := enemy.x
+    nextY := enemy.y
+    if myCell != targetCell && nCells <= 96 {
+        for i := range 64 {
+            if i < nCells {
+                w = w.put(i, -1)
+            }
+            if i + 64 < nCells {
+                w = w.put(i + 64, -1)
+            }
+        }
+        w = w.put(targetCell, 0)
+        w = w.put(128, targetCell)
+        head := 0
+        tail := 1
+        found := false
+        for step := range 64 {
+            if head >= tail || found {
+                break
+            }
+            cur := w.get(128 + head)
+            head = head + 1
+            curD := w.get(cur)
+            deg := s.world.neighbors.count(cur)
+            for k := range 4 {
+                if k >= deg {
+                    break
+                }
+                nb := s.world.neighbors.at(cur, k)
+                if nb >= 0 && nb < nCells && w.get(nb) < 0 {
+                    w = w.put(nb, curD + 1)
+                    if tail < 96 {
+                        w = w.put(128 + tail, nb)
+                        tail = tail + 1
+                    }
+                    if nb == myCell {
+                        found = true
+                    }
+                }
+            }
+        }
+        // 取 myCell 周围距离 targetCell 最近的邻居格中心
+        bestNb := myCell
+        bestNbDist := 9999.0
+        myDeg := s.world.neighbors.count(myCell)
+        for k := range 4 {
+            if k >= myDeg {
+                break
+            }
+            nb := s.world.neighbors.at(myCell, k)
+            if nb >= 0 && nb < nCells {
+                nd := w.get(nb)
+                if nd >= 0 && nd < bestNbDist {
+                    bestNbDist = nd
+                    bestNb = nb
+                }
+            }
+        }
+        if bestNb != myCell {
+            nbCol := bestNb % cols
+            nbRow := floor(bestNb / cols)
+            nextX = (nbCol + 0.5) * cellSize
+            nextY = (nbRow + 0.5) * cellSize
+        }
+    }
+
+    // 3. 基础移动方向
+    dx := nextX - me.x
+    dy := nextY - me.y
+    dLen := hypot(dx, dy)
+    moveX := 0.0
+    moveY := 0.0
+    if dLen > 1.0 {
+        moveX = dx / dLen
+        moveY = dy / dLen
+    }
+
+    // 近距离可见对手时适度后撤拉开安全距离
+    reverse := false
+    if enemy.visible && enemy.distance < 78.0 {
+        moveX = -enemy.dirX
+        moveY = -enemy.dirY
+    }
+
+    // 4. 来袭炮弹规避：检测未来 0.65 秒内接近自身的活跃弹体
+    nProj := len(s.projectiles)
+    danger := false
+    dodgeX := 0.0
+    dodgeY := 0.0
+    minT := 0.65
+    for i := range 32 {
+        if i >= nProj {
+            break
+        }
+        b := s.projectiles[i]
+        // 忽略刚出膛的己方普通弹
+        if b.owner == me.id && b.bounces == 0 && b.age < 0.22 {
+            continue
+        }
+        rx := me.x - b.x
+        ry := me.y - b.y
+        v2 := b.vx * b.vx + b.vy * b.vy
+        if v2 < 10.0 {
+            continue
+        }
+        tClose := (rx * b.vx + ry * b.vy) / v2
+        if tClose < 0.0 || tClose > minT {
+            continue
+        }
+        cx := b.x + b.vx * tClose - me.x
+        cy := b.y + b.vy * tClose - me.y
+        distClose := hypot(cx, cy)
+        if distClose < me.radius + b.radius + 18.0 {
+            minT = tClose
+            danger = true
+            spd := sqrt(v2)
+            // 沿弹道法线方向向更宽阔一侧闪避（坐标限制在地图范围内）
+            px := -b.vy / spd
+            py := b.vx / spd
+            x1 := clampVal(me.x + px * 42.0, 1.0, s.world.width - 1.0)
+            y1 := clampVal(me.y + py * 42.0, 1.0, s.world.height - 1.0)
+            x2 := clampVal(me.x - px * 42.0, 1.0, s.world.width - 1.0)
+            y2 := clampVal(me.y - py * 42.0, 1.0, s.world.height - 1.0)
+            f1 := 0.0
+            f2 := 0.0
+            if hypot(x1 - me.x, y1 - me.y) > 1.0 {
+                f1 = traceWall(me.x, me.y, x1, y1, 14.0).fraction
+            }
+            if hypot(x2 - me.x, y2 - me.y) > 1.0 {
+                f2 = traceWall(me.x, me.y, x2, y2, 14.0).fraction
+            }
+            if f1 >= f2 {
+                dodgeX = px
+                dodgeY = py
+            } else {
+                dodgeX = -px
+                dodgeY = -py
+            }
+        }
+    }
+    if danger {
+        moveX = dodgeX
+        moveY = dodgeY
+    }
+
+    // 5. 瞄准与安全射击校验（含 50% 提前量与 shotMuzzle / weaponSegment 防自伤）
+    aimX := enemy.dirX
+    aimY := enemy.dirY
+    canFire := false
+    if enemy.visible && enemy.invulnerable < 0.05 && me.cooldown <= 0.02 {
+        // 用当前武器速度估算半提前量
+        leadT := min(0.55, enemy.distance / 282.0) * 0.5
+        tx := enemy.x + enemy.vx * leadT - me.x
+        ty := enemy.y + enemy.vy * leadT - me.y
+        tLen := hypot(tx, ty)
+        if tLen > 1.0 {
+            aimX = tx / tLen
+            aimY = ty / tLen
+        }
+        // 验证出膛与直线段先命中对手而不是反弹打到自己
+        if me.power == "" {
+            mz := shotMuzzle(aimX, aimY)
+            if mz.kind == "tank" && mz.tankId == enemy.id {
+                canFire = true
+            } else if mz.kind == "flight" && mz.remaining > 1.0 {
+                segDist := min(mz.remaining, enemy.distance + 40.0)
+                if segDist > 1.0 {
+                    seg := shotSegment(mz.x, mz.y, mz.dirX, mz.dirY, segDist)
+                    if seg.kind == "tank" && seg.tankId == enemy.id {
+                        canFire = true
+                    }
+                }
+            }
+        } else {
+            wl := weaponLaunch(me.power, aimX, aimY, 0)
+            if wl.valid && wl.x >= 0.0 && wl.x <= s.world.width && wl.y >= 0.0 && wl.y <= s.world.height {
+                seg := weaponSegment(me.power, me.id, wl.x, wl.y, wl.dirX * (enemy.distance + 40.0), wl.dirY * (enemy.distance + 40.0), me.seatBit)
+                if seg.kind == "tank" && seg.tankId == enemy.id {
+                    canFire = true
+                }
+            }
+        }
+    }
+
+    // 6. 节流移动，避免卡墙
+    throttle := 0.88
+    if !danger && enemy.visible && enemy.distance < 130.0 && canFire {
+        throttle = 0.55
+    }
+    if moveX != 0.0 || moveY != 0.0 {
+        tm := traceMove(moveX, moveY, throttle, 8)
+        if tm.blocked {
+            // 若前方被墙卡住，微调转向绕开墙角
+            ang := atan2(moveY, moveX)
+            c1 := traceMove(cos(ang + 0.65), sin(ang + 0.65), throttle, 8)
+            c2 := traceMove(cos(ang - 0.65), sin(ang - 0.65), throttle, 8)
+            if !c1.blocked {
+                moveX = cos(ang + 0.65)
+                moveY = sin(ang + 0.65)
+            } else if !c2.blocked {
+                moveX = cos(ang - 0.65)
+                moveY = sin(ang - 0.65)
+            }
+        }
+    }
+
+    // 避免高频连射把 5 发弹槽一次打空导致反伤
+    lastShot := m.number("ls", -100.0)
+    if m.number("sr", -1.0) != me.shotSerial {
+        lastShot = s.tick
+    }
+    fire := canFire && (me.power == "rapid" || s.tick >= lastShot + 18.0)
+
+    return decision{
+        stickX: moveX * throttle,
+        stickY: moveY * throttle,
+        reverse: reverse,
+        aimX: aimX,
+        aimY: aimY,
+        fire: fire,
+        memory: memory{sr: integer(me.shotSerial), ls: integer(lastShot)},
+    }
+}
+---
+arena.drive(observation, memory, work)

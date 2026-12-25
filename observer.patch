@@ -106,12 +106,12 @@ new file mode 100644
 +	if dir == "" {
 +		return ctx
 +	}
-+	if a.Opponent != "easy" && a.Opponent != "normal" && a.Opponent != "hard" {
++	if a.Opponent != "dumb" && a.Opponent != "easy" && a.Opponent != "normal" && a.Opponent != "hard" {
 +		return ctx
 +	}
 +	isHeldOut := mapSeed == 31013 || mapSeed == 31014
-+	isFirstDraft := (mapSeed == 1729 || mapSeed == 1730) && mapCount <= 2
-+	if !isHeldOut && !isFirstDraft {
++	isCompactRun := mapCount <= 2
++	if !isHeldOut && !isCompactRun {
 +		return ctx
 +	}
 +	return context.WithValue(ctx, dshReplayKey{}, dshReplayConfig{
