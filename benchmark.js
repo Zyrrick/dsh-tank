@@ -14,7 +14,7 @@ const taskSha256 = createHash('sha256').update(task).digest('hex');
 export const referenceProtocol = v1.referenceProtocol;
 const guide = readFileSync(new URL('./third_party/BOT_SCRIPTS.md', import.meta.url), 'utf8');
 const reference = JSON.parse(readFileSync(new URL('./protocol/references.json', import.meta.url), 'utf8'));
-const fmt = ([win, loss, draw]) => ({win, loss, draw});
+const fmt = ([win, loss, draw]) => ({ win, loss, draw });
 
 function eligibleReferences(refs) {
   return refs.filter(r => r.protocol === protocol.id &&
@@ -46,7 +46,12 @@ function referenceRows(modelId, refs, rows) {
 }
 
 export async function runBenchmark(client, { source, modelId } = {}, signal, {
-  wait = setTimeout, references = reference
+  wait = setTimeout,
+  references = reference,
+  onBegin = () => {},
+  onTierStart = () => {},
+  onTierDone = () => {},
+  onResult = () => {}
 } = {}) {
   if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source) > 32768)
     throw new Error('请提供非空 CEL 源码（最多 32768 个 UTF-8 字节）。');
@@ -55,39 +60,75 @@ export async function runBenchmark(client, { source, modelId } = {}, signal, {
   const rows = [];
   const protocolInfo = { ...protocol, taskSha256 };
   const sourceSha256 = createHash('sha256').update(source).digest('hex');
-  const base = { protocol: protocolInfo, modelId: modelId ?? null, sourceSha256, rows, referenceCatalog: catalog(references, modelId),
-    engineVersionNote: '请使用协议指定的游戏服务版本。训练端点不提供版本证明。' };
+  const cleanModelId = modelId ? modelId.trim() : null;
+  const base = {
+    protocol: protocolInfo,
+    modelId: cleanModelId,
+    sourceSha256,
+    rows,
+    referenceCatalog: catalog(references, cleanModelId),
+    engineVersionNote: '请使用协议指定的游戏服务版本。训练端点不提供版本证明。'
+  };
+  onBegin({ modelId: cleanModelId, sourceSha256, protocol: protocolInfo });
   for (const opponent of protocol.opponents) {
+    onTierStart({ opponent, index: rows.length, total: protocol.opponents.length });
     try {
       if (rows.length) await wait(5200, undefined, { signal });
       signal?.throwIfAborted();
       const row = await client.trial({ source, opponent, seed: protocol.seed, maps: protocol.maps }, signal);
       rows.push(row);
-      if (row.status !== 'complete') return { ...base, status: 'script_error',
-        skipped: protocol.opponents.slice(rows.length), reference: { status: 'not_comparable', rows: [] } };
+      onTierDone({ opponent, row, rows: [...rows] });
+      if (row.status !== 'complete') {
+        const failed = {
+          ...base,
+          status: 'script_error',
+          blockedAt: opponent,
+          reason: row.rounds?.find(r => r.result === 'error')?.failures?.[0]?.message || '脚本执行出错。',
+          skipped: protocol.opponents.slice(rows.length),
+          reference: { status: 'not_comparable', rows: [] }
+        };
+        onResult(failed);
+        return failed;
+      }
     } catch (e) {
-      return { ...base, status: signal?.aborted ? 'cancelled' : e?.code === 'invalid_script' ? 'script_error' : 'incomplete',
-        blockedAt: opponent, reason: e instanceof Error ? e.message : '训练未完成',
-        skipped: protocol.opponents.slice(rows.length), reference: { status: 'not_comparable', rows: [] } };
+      const failed = {
+        ...base,
+        status: signal?.aborted ? 'cancelled' : e?.code === 'invalid_script' ? 'script_error' : 'incomplete',
+        blockedAt: opponent,
+        reason: e instanceof Error ? e.message : '训练未完成',
+        skipped: protocol.opponents.slice(rows.length),
+        reference: { status: 'not_comparable', rows: [] }
+      };
+      onResult(failed);
+      return failed;
     }
   }
-  return { ...base, status: 'complete', reference: referenceRows(modelId, references, rows),
-    interpretation: '参考行来自真实 DSH 会话。本次生成设置未经核对，仅并排展示，不计算确认分差，也不判定模型整体退化。' };
+  const done = {
+    ...base,
+    status: 'complete',
+    reference: referenceRows(cleanModelId, references, rows),
+    interpretation: '参考行来自真实 DSH 会话。本次生成设置未经核对，仅并排展示，不计算确认分差，也不判定模型整体退化。'
+  };
+  onResult(done);
+  return done;
 }
 
 const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] };
-export function makeBenchmarkTools(client) {
+export function makeBenchmarkTools(client, hooks = {}) {
   return [{
     name: 'tank_benchmark_spec',
-    description: 'Read the fixed task and CEL guide before evaluating the current model’s first draft. No trial feedback or revisions.',
+    description: 'Start a first-draft (zero-feedback) model capability evaluation: read the fixed task and bundled CEL guide before generating one strategy with no trial runs or revisions. Evaluates 12 rounds (easy/normal/hard × 4) on maps 1729 and 1730.',
     parameters: { type: 'object', properties: {}, additionalProperties: false }, output,
-    async execute() { return JSON.stringify({ protocol, task, taskSha256, guide, referenceCatalog: catalog(reference), strategyGuide: 'third_party/BOT_SCRIPTS.md' }, null, 2); }
+    async execute() {
+      hooks.onSpec?.({ protocol: { ...protocol, taskSha256 } });
+      return JSON.stringify({ protocol, task, taskSha256, guide, referenceCatalog: catalog(reference), strategyGuide: 'third_party/BOT_SCRIPTS.md' }, null, 2);
+    }
   }, {
     name: 'tank_benchmark',
-    description: 'Evaluate the model’s unmodified CEL first draft against three fixed opponent levels. Call only once per attempt, after tank_benchmark_spec. Submit your exact DSH model ID if known, never infer it from a nickname. No publishing or ranking.',
-    parameters: { type: 'object', properties: { source: { type:'string' }, modelId: { type:'string' } },
+    description: 'Evaluate the model’s unmodified CEL first draft against three fixed opponent levels (easy/normal/hard, 4 rounds each on seeds 1729/1730). Call only once per attempt, after tank_benchmark_spec. Submit your exact DSH model ID if known, never infer it from a nickname. No publishing or ranking.',
+    parameters: { type: 'object', properties: { source: { type: 'string' }, modelId: { type: 'string' } },
       required: ['source'], additionalProperties: false },
     output, timeoutMs: 82_000,
-    async execute(args, exec) { return JSON.stringify(await runBenchmark(client, args, exec?.signal), null, 2); }
+    async execute(args, exec) { return JSON.stringify(await runBenchmark(client, args, exec?.signal, hooks), null, 2); }
   }];
 }

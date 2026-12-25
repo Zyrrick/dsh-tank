@@ -5,21 +5,24 @@
  		mapSeed := (seed-1+int64(offset))%maxTrialSeed + 1
  		trialContext, cancel := context.WithTimeout(ctx, trainingDeadline)
 -		pair, err := runEliminationTrial(trialContext, mapSeed, rules, [2]cel.Program{pilot, opponent})
-+		pair, err := runEliminationTrial(dshReplayContext(trialContext, mapSeed, args), mapSeed, rules, [2]cel.Program{pilot, opponent})
++		pair, err := runEliminationTrial(dshReplayContext(trialContext, mapSeed, mapCount, args), mapSeed, rules, [2]cel.Program{pilot, opponent})
  		expired := trialContext.Err() != nil
  		cancel()
  		if expired {
 --- a/src/elimination_trial.go
 +++ b/src/elimination_trial.go
-@@ -107,11 +107,20 @@
+@@ -107,11 +107,23 @@
  	g.stats.matchID = "trial"
  	var strategies matchStrategies
  	run := eliminationTrialRun{SeatOrder: order}
 +	cfg, capture := ctx.Value(dshReplayKey{}).(dshReplayConfig)
-+	capture = capture && order[0] == 0
-+	replay := dshReplay{World: g.World, Seed: seed, Start: 1, Opponent: "easy"}
++	start := 1
++	if order[0] != 0 {
++		start = 2
++	}
++	replay := dshReplay{World: g.World, Seed: seed, Start: start, Opponent: cfg.opponent}
 +	if capture {
-+		replay.saveFrame(g)
++		replay.saveFrame(g, order)
 +	}
  	for g.Phase != "roundOver" {
  		if err := ctx.Err(); err != nil {
@@ -27,27 +30,27 @@
  		}
  		failures := strategies.step(g, tickDT, [maxTanks]Input{}, players, drivers)
 +		if capture && g.Tick%6 == 0 {
-+			replay.saveFrame(g)
++			replay.saveFrame(g, order)
 +		}
  		for seat, err := range failures {
  			if err != nil {
  				run.Failures = append(run.Failures, eliminationTrialFailure{order[seat], g.Tick, shortScriptMessage(err.Error())})
-@@ -128,6 +137,9 @@
+@@ -128,6 +140,9 @@
  		return eliminationTrialRun{}, err
  	}
  	if len(run.Failures) != 0 {
 +		if capture {
-+			replay.save(cfg, g, run)
++			replay.save(cfg, g, order, run)
 +		}
  		return run, nil
  	}
  	switch {
-@@ -152,5 +164,8 @@
+@@ -152,5 +167,8 @@
  			stats.Draws++
  		}
  	}
 +	if capture {
-+		replay.save(cfg, g, run)
++		replay.save(cfg, g, order, run)
 +	}
  	return run, nil
  }
@@ -55,7 +58,7 @@ diff --git a/src/dsh_replay_observer.go b/src/dsh_replay_observer.go
 new file mode 100644
 --- /dev/null
 +++ b/src/dsh_replay_observer.go
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,122 @@
 +package main
 +
 +import (
@@ -68,7 +71,11 @@ new file mode 100644
 +)
 +
 +type dshReplayKey struct{}
-+type dshReplayConfig struct{ dir, hash string }
++type dshReplayConfig struct {
++	dir      string
++	hash     string
++	opponent string
++}
 +type dshPose struct {
 +	X     float64 `json:"x"`
 +	Y     float64 `json:"y"`
@@ -94,13 +101,26 @@ new file mode 100644
 +	Opponent     string     `json:"opponent"`
 +}
 +
-+func dshReplayContext(ctx context.Context, mapSeed int64, a eliminationTrainingInput) context.Context {
-+	if dir := os.Getenv("DSH_TANK_REPLAY_DIR"); dir != "" && mapSeed == 31013 && a.Opponent == "easy" {
-+		return context.WithValue(ctx, dshReplayKey{}, dshReplayConfig{dir, fmt.Sprintf("%x", sha256.Sum256([]byte(a.Source)))})
++func dshReplayContext(ctx context.Context, mapSeed int64, mapCount int, a eliminationTrainingInput) context.Context {
++	dir := os.Getenv("DSH_TANK_REPLAY_DIR")
++	if dir == "" {
++		return ctx
 +	}
-+	return ctx
++	if a.Opponent != "easy" && a.Opponent != "normal" && a.Opponent != "hard" {
++		return ctx
++	}
++	isHeldOut := mapSeed == 31013 || mapSeed == 31014
++	isFirstDraft := (mapSeed == 1729 || mapSeed == 1730) && mapCount <= 2
++	if !isHeldOut && !isFirstDraft {
++		return ctx
++	}
++	return context.WithValue(ctx, dshReplayKey{}, dshReplayConfig{
++		dir:      dir,
++		hash:     fmt.Sprintf("%x", sha256.Sum256([]byte(a.Source))),
++		opponent: a.Opponent,
++	})
 +}
-+func (r *dshReplay) saveFrame(g *Game) {
++func (r *dshReplay) saveFrame(g *Game, order [2]int) {
 +	if len(r.Frames) >= 1400 {
 +		return
 +	}
@@ -108,9 +128,11 @@ new file mode 100644
 +		return
 +	}
 +	f := dshFrame{Tick: g.Tick}
-+	for i := range f.Tanks {
-+		if t := g.Tanks[i]; t != nil {
-+			f.Tanks[i] = dshPose{t.X, t.Y, t.Angle, t.Alive}
++	for seat, side := range order {
++		if seat < len(g.Tanks) && side >= 0 && side < len(f.Tanks) {
++			if t := g.Tanks[seat]; t != nil {
++				f.Tanks[side] = dshPose{t.X, t.Y, t.Angle, t.Alive}
++			}
 +		}
 +	}
 +	for i, b := range g.Bullets {
@@ -121,9 +143,24 @@ new file mode 100644
 +	}
 +	r.Frames = append(r.Frames, f)
 +}
-+func (r *dshReplay) save(c dshReplayConfig, g *Game, run eliminationTrialRun) {
++func writeReplayAtomic(dir, filename string, payload []byte) {
++	if os.MkdirAll(dir, 0700) != nil {
++		return
++	}
++	f, err := os.CreateTemp(dir, ".replay-*")
++	if err != nil {
++		return
++	}
++	defer os.Remove(f.Name())
++	_, err = f.Write(payload)
++	closeErr := f.Close()
++	if err == nil && closeErr == nil {
++		_ = os.Rename(f.Name(), filepath.Join(dir, filename))
++	}
++}
++func (r *dshReplay) save(c dshReplayConfig, g *Game, order [2]int, run eliminationTrialRun) {
 +	r.SourceSHA256 = c.hash
-+	r.saveFrame(g)
++	r.saveFrame(g, order)
 +	r.Outcome = "draw"
 +	if run.Reason == "script_error" {
 +		r.Outcome = "error"
@@ -134,17 +171,13 @@ new file mode 100644
 +			r.Outcome = "loss"
 +		}
 +	}
-+	if os.MkdirAll(c.dir, 0700) != nil {
-+		return
-+	}
-+	f, err := os.CreateTemp(c.dir, ".replay-*")
++	payload, err := json.Marshal(r)
 +	if err != nil {
 +		return
 +	}
-+	defer os.Remove(f.Name())
-+	err = json.NewEncoder(f).Encode(r)
-+	closeErr := f.Close()
-+	if err == nil && closeErr == nil {
-+		_ = os.Rename(f.Name(), filepath.Join(c.dir, "latest.json"))
++	roundName := fmt.Sprintf("%s-%d-%s-%d.json", c.hash[:12], r.Seed, r.Opponent, r.Start)
++	writeReplayAtomic(filepath.Join(c.dir, "rounds"), roundName, payload)
++	if r.Seed == 31013 && r.Opponent == "easy" && r.Start == 1 {
++		writeReplayAtomic(c.dir, "latest.json", payload)
 +	}
 +}

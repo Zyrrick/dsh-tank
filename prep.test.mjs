@@ -81,3 +81,141 @@ test('preparation uses the selected local service and preserves the recorded hol
   assert.equal(sample.sourceSha256,replay.sourceSha256);
   assert.deepEqual(sample.counts,{easy:[3,0,1],normal:[0,4,0],hard:[2,2,0]});
 });
+
+test('service errors do not consume budget, script errors do, and freeze reports missing items and partial failures', async () => {
+  const incidents = [];
+  const rejected = [];
+  let trainAttempt = 0;
+  const client = {
+    async trial(args) {
+      trainAttempt++;
+      if (trainAttempt === 1) throw Object.assign(new Error('429 busy'), { code: 'throttled' });
+      if (trainAttempt === 2) throw Object.assign(new Error('syntax fail'), { code: 'invalid_script' });
+      if (args.seed === 31013 && args.opponent === 'normal') throw Object.assign(new Error('offline'), { code: 'service_unreachable' });
+      return {
+        seed: args.seed,
+        opponent: args.opponent,
+        status: 'complete',
+        counts: { win: 1, loss: 1, draw: 0, error: 0 },
+        rounds: [
+          { seed: args.seed, start: 1, result: 'win', seconds: 10, reason: 'elimination', failures: [] },
+          { seed: args.seed, start: 2, result: 'loss', seconds: 12, reason: 'elimination', failures: [] }
+        ]
+      };
+    }
+  };
+  let previewAttempt = 0;
+  const send = async () => {
+    previewAttempt++;
+    if (previewAttempt === 1) return new Response('', { status: 429 });
+    return Response.json({ result: { structuredContent: { status: 'complete', scenarios: [{}, {}, {}] } } });
+  };
+  const tools = makePrepTools(client, {
+    cooldownMs: 0,
+    send,
+    onIncident: inc => incidents.push(inc),
+    onFreezeRejected: info => rejected.push(info)
+  });
+  const invoke = async (n, a = {}) => JSON.parse(await tools.find(t => t.name === 'tank_agent_' + n).execute(a));
+  const { id } = await invoke('prepare');
+
+  // Throttled preview should not consume budget
+  const p0 = await invoke('preview', { id, source: '{}' });
+  assert.equal(p0.status, 'service_error');
+  assert.equal(p0.budgetConsumed, false);
+  assert.equal(p0.previewCalls, 0);
+
+  // Valid preview succeeds and counts 1
+  const p1 = await invoke('preview', { id, source: '{}' });
+  assert.equal(p1.previewCalls, 1);
+  assert.equal(p1.remainingPreview, 3);
+  assert.equal(p1.freezeChecklist.preview, true);
+
+  // Throttled train does not consume budget
+  const t0 = await invoke('train', { id, source: '{}', seed: 1729, opponent: 'normal' });
+  assert.equal(t0.status, 'service_error');
+  assert.equal(t0.budgetConsumed, false);
+  assert.equal(t0.trainingCalls, 0);
+
+  // Compile error train DOES consume budget
+  const t1 = await invoke('train', { id, source: 'bad(', seed: 1729, opponent: 'normal' });
+  assert.equal(t1.status, 'script_error');
+  assert.equal(t1.budgetConsumed, true);
+  assert.equal(t1.trainingCalls, 1);
+
+  // Freeze rejected with exact missing checks
+  const rej = await invoke('freeze', { id, source: '{}' });
+  assert.equal(rej.status, 'error');
+  assert.match(rej.message, /1729:normal/);
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].missing.length, 4);
+
+  // Complete all 4 combos for '{}'
+  for (const seed of [1729, 8191]) {
+    for (const opponent of ['normal', 'hard']) {
+      const tr = await invoke('train', { id, source: '{}', seed, opponent });
+      assert.equal(tr.status, 'complete');
+    }
+  }
+  assert.equal(incidents.length, 2);
+
+  // Freeze fails mid-way on normal -> preserves easy row, status incomplete
+  const partial = await invoke('freeze', { id, source: '{}', modelId: 'test-model' });
+  assert.equal(partial.status, 'incomplete');
+  assert.equal(partial.blockedAt, 'normal');
+  assert.equal(partial.rows.length, 1);
+  assert.deepEqual(partial.skipped, ['normal', 'hard']);
+});
+
+test('replay API keeps live and historical demo strictly separated and validates multi-round replays', async () => {
+  const tmpDir = fs.mkdtempSync(new URL('./.tmp-replay-', import.meta.url));
+  const prevDir = process.env.DSH_TANK_REPLAY_DIR;
+  process.env.DSH_TANK_REPLAY_DIR = tmpDir;
+  try {
+    const routes = new Map();
+    apply({
+      tools: { register() {} },
+      inject: (_ns, fn) => fn({ webServer: { register: r => routes.set(r.path, r) } })
+    });
+    const callRoute = async (path, url) => {
+      let status = 0, body = '';
+      await routes.get(path).handler(
+        { method: 'GET', url },
+        { writeHead(s) { status = s; }, end(b) { body = b ?? ''; } }
+      );
+      return { status, body: body ? JSON.parse(body) : null };
+    };
+    // Live replay returns 404 when no run exists (never silently falls back to demo!)
+    const liveMiss = await callRoute('/api/tank-plugin/replay', '/api/tank-plugin/replay');
+    assert.equal(liveMiss.status, 404);
+    // Sample replay returns historical demo with explicit replayKind
+    const sampleHit = await callRoute('/api/tank-plugin/replay', '/api/tank-plugin/replay?sample=1');
+    assert.equal(sampleHit.status, 200);
+    assert.equal(sampleHit.body.replayKind, 'historical_demo');
+    assert.equal(sampleHit.body.modelId, 'gpt-6.3-astra');
+  } finally {
+    if (prevDir === undefined) delete process.env.DSH_TANK_REPLAY_DIR;
+    else process.env.DSH_TANK_REPLAY_DIR = prevDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('tank_trial is blocked while a prepared or first-draft evaluation is in progress', async () => {
+  const registered = new Map();
+  apply({ tools: { register: t => registered.set(t.name, t) } });
+  const invoke = async (name, args = {}) => JSON.parse(await registered.get(name).execute(args));
+
+  // Starting first-draft spec blocks standalone tank_trial
+  await invoke('tank_benchmark_spec');
+  const blockedFirst = await invoke('tank_trial', { source: '{}' });
+  assert.equal(blockedFirst.status, 'error');
+  assert.equal(blockedFirst.code, 'evaluation_in_progress');
+  assert.match(blockedFirst.message, /首稿直测/);
+
+  // Starting prepared evaluation blocks standalone tank_trial
+  await invoke('tank_agent_prepare');
+  const blockedPrep = await invoke('tank_trial', { source: '{}' });
+  assert.equal(blockedPrep.status, 'error');
+  assert.equal(blockedPrep.code, 'evaluation_in_progress');
+  assert.match(blockedPrep.message, /8 次训练预算/);
+});

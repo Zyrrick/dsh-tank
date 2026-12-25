@@ -84,3 +84,28 @@ test('packaged task and guide still match the original first-draft measurements'
   assert.equal(spec.referenceCatalog.length, 3);
   assert.equal((await invoke('tank_rules')).scriptGuide, spec.strategyGuide);
 });
+
+test('benchmark lifecycle hooks report spec, per-tier progress, and completion cleanly', async () => {
+  const events = [];
+  const out = await runBenchmark(
+    { trial: async a => complete(a.opponent) },
+    args,
+    undefined,
+    {
+      wait,
+      references: [],
+      onBegin: info => events.push(['begin', info.modelId]),
+      onTierStart: info => events.push(['start', info.opponent]),
+      onTierDone: info => events.push(['done', info.opponent, info.rows.length]),
+      onResult: rep => events.push(['result', rep.status, rep.rows.length])
+    }
+  );
+  assert.equal(out.status, 'complete');
+  assert.deepEqual(events, [
+    ['begin', 'example-model-snapshot'],
+    ['start', 'easy'], ['done', 'easy', 1],
+    ['start', 'normal'], ['done', 'normal', 2],
+    ['start', 'hard'], ['done', 'hard', 3],
+    ['result', 'complete', 3]
+  ]);
+});
