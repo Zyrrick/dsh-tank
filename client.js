@@ -5,6 +5,54 @@ window.__ModuleLoader__.load({
     const e = React.createElement;
     const KIND = 'dsh-tank';
 
+    // Exact BOJI paper-and-ink palette from BojiAI/tank (theme.css, boji.css, theme.js)
+    const BOJI = {
+      paper: '#f6f5ef',
+      surface: '#fffefa',
+      sunken: '#efeee7',
+      headerBg: '#252821',
+      headerText: '#f9f8ee',
+      headerCopy: '#d9dccc',
+      slash: '#ff7750',
+      ink: '#20221e',
+      copy: '#5d6057',
+      muted: '#606659',
+      rule: '#ccccc2',
+      ruleStrong: '#979b8e',
+      tableHead: '#e8e9de',
+      tableLeader: '#eceee2',
+      accent: '#e9512c',
+      primaryFill: '#ba391e',
+      primaryEdge: '#752a1a',
+      secondaryFill: '#fffdf4',
+      secondaryEdge: '#292d25',
+      arenaSurround: '#e4e3dc',
+      floor: '#f3f2eb',
+      tileA: '#f3f2eb',
+      tileB: '#efeee7',
+      dots: '#1c241f2a',
+      cross: '#20271d14',
+      wallShadow: '#b9b9af',
+      wall: '#30332e',
+      wallEdge: '#4c5047',
+      rim: '#383c34',
+      outline: '#23251f',
+      pilotColor: '#1475c9',      // 海蓝 (colors[0] in theme.js)
+      opponentColor: '#d64135',   // 朱红 (colors[1] in theme.js)
+      okInk: '#1d6647',
+      okBg: '#e1f2e8',
+      okBorder: '#84b99d',
+      warnInk: '#7d5207',
+      warnBg: '#f3e9ce',
+      warnBorder: '#c9a65a',
+      dangerInk: '#9c261f',
+      dangerBg: '#f9e2d5',
+      dangerBorder: '#d67e66',
+      infoInk: '#1b5075',
+      infoBg: '#e3eef7',
+      infoBorder: '#8ab1ce'
+    };
+
     const TIER_LABELS = { easy: '简单', normal: '普通', hard: '困难' };
     const OUTCOME_LABELS = { win: '胜', loss: '负', draw: '平', error: '错误' };
     const STAGE_LABELS = {
@@ -44,154 +92,259 @@ window.__ModuleLoader__.load({
       root: {
         height: '100%',
         overflowY: 'auto',
-        padding: '14px 14px 24px',
+        padding: '12px 12px 24px',
         boxSizing: 'border-box',
-        background: 'var(--dsw-alias-bg-layer-1, #0f1724)',
-        color: 'var(--dsw-alias-label-primary, #e8f0fb)',
-        font: '13px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+        background: BOJI.paper,
+        color: BOJI.ink,
+        font: '13px/1.55 Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+        fontVariantNumeric: 'tabular-nums'
       },
-      header: {
+      // Iconic BOJI dark charcoal board heading (.boji-board-heading)
+      boardHeading: {
+        position: 'relative',
+        overflow: 'hidden',
+        borderRadius: 6,
+        padding: '13px 14px 12px',
+        marginBottom: 10,
+        background: 'repeating-linear-gradient(125deg, transparent 0 14px, rgba(245,237,210,0.035) 14px 15px), ' + BOJI.headerBg,
+        color: BOJI.headerText,
+        border: '1px solid #35392f'
+      },
+      titleGroup: {
         display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        paddingBottom: 12,
-        borderBottom: '1px solid var(--dsw-alias-border-l2, #26364d)',
-        marginBottom: 12
+        alignItems: 'center',
+        gap: 9
       },
-      titleRow: {
+      slashBar: {
+        width: 5,
+        height: 20,
+        background: BOJI.slash,
+        transform: 'skew(-11deg)',
+        flexShrink: 0
+      },
+      title: {
+        margin: 0,
+        fontSize: 17,
+        fontWeight: 850,
+        letterSpacing: '-0.01em',
+        color: BOJI.headerText,
+        lineHeight: 1.2
+      },
+      subtitle: {
+        margin: '6px 0 0',
+        fontSize: 12,
+        color: BOJI.headerCopy,
+        lineHeight: 1.5
+      },
+      row: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+      between: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+      // BOJI paper section card
+      card: {
+        border: '1px solid ' + BOJI.rule,
+        borderRadius: 6,
+        padding: 12,
+        marginBottom: 10,
+        background: BOJI.surface
+      },
+      sectionHeading: {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 8,
-        flexWrap: 'wrap'
+        flexWrap: 'wrap',
+        paddingBottom: 7,
+        marginBottom: 8,
+        borderBottom: '2px solid ' + BOJI.ink
       },
-      title: { margin: 0, fontSize: 16, fontWeight: 600, letterSpacing: '-0.01em' },
-      subtitle: { margin: 0, fontSize: 12, color: 'var(--dsw-alias-label-secondary, #9db2ce)' },
-      row: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-      between: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-      card: {
-        border: '1px solid var(--dsw-alias-border-l2, #26364d)',
-        borderRadius: 10,
-        padding: 12,
-        marginBottom: 10,
-        background: 'var(--dsw-alias-bg-layer-2, #152133)'
+      cardTitle: {
+        margin: 0,
+        fontSize: 13.5,
+        fontWeight: 800,
+        color: BOJI.ink
       },
-      cardTitle: { margin: '0 0 8px', fontSize: 13, fontWeight: 600 },
-      muted: { fontSize: 12, color: 'var(--dsw-alias-label-secondary, #9db2ce)', margin: '4px 0' },
-      caption: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary, #7990ae)', margin: '4px 0', display: 'block' },
+      muted: { fontSize: 12, color: BOJI.copy, margin: '4px 0' },
+      caption: { fontSize: 11, color: BOJI.muted, margin: '3px 0', display: 'block' },
+      // BOJI pressed buttons (.boji-hero-actions / .boji-secondary / .boji-primary)
       btn: {
-        padding: '5px 10px',
-        border: '1px solid var(--dsw-alias-border-l2, #38506e)',
-        borderRadius: 6,
-        background: 'var(--dsw-alias-bg-layer-3, #1e2f46)',
-        color: 'var(--dsw-alias-label-primary, #eef4ff)',
+        padding: '4px 10px',
+        border: '1px solid ' + BOJI.secondaryEdge,
+        borderRadius: 5,
+        background: BOJI.secondaryFill,
+        color: BOJI.ink,
         fontSize: 12,
+        fontWeight: 650,
         cursor: 'pointer',
-        lineHeight: 1.3
+        lineHeight: 1.35,
+        boxShadow: '0 2px ' + BOJI.secondaryEdge
       },
       btnPrimary: {
-        padding: '5px 10px',
-        border: '1px solid #3b82f6',
-        borderRadius: 6,
-        background: 'rgba(59, 130, 246, 0.2)',
-        color: 'var(--dsw-alias-label-primary, #eef4ff)',
+        padding: '4px 11px',
+        border: '1px solid ' + BOJI.primaryEdge,
+        borderRadius: 5,
+        background: BOJI.primaryFill,
+        color: '#ffffff',
         fontSize: 12,
-        fontWeight: 500,
+        fontWeight: 700,
+        cursor: 'pointer',
+        lineHeight: 1.35,
+        boxShadow: '0 2px ' + BOJI.primaryEdge
+      },
+      btnFlat: {
+        padding: '3px 8px',
+        border: '1px solid ' + BOJI.ruleStrong,
+        borderRadius: 4,
+        background: BOJI.secondaryFill,
+        color: BOJI.ink,
+        fontSize: 11,
+        fontWeight: 650,
         cursor: 'pointer',
         lineHeight: 1.3
       },
+      btnDark: {
+        padding: '4px 9px',
+        border: '1px solid #595e50',
+        borderRadius: 5,
+        background: '#31352c',
+        color: BOJI.headerText,
+        fontSize: 11.5,
+        fontWeight: 600,
+        cursor: 'pointer',
+        lineHeight: 1.3
+      },
+      // BOJI nav tabs (bottom-border underline style from .boji-nav)
       tabBar: {
         display: 'grid',
         gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-        gap: 4,
-        padding: 3,
-        borderRadius: 8,
-        background: 'var(--dsw-alias-bg-layer-2, #152133)',
-        border: '1px solid var(--dsw-alias-border-l2, #26364d)',
-        marginBottom: 12
+        gap: 2,
+        borderBottom: '2px solid ' + BOJI.ink,
+        marginBottom: 11,
+        background: BOJI.paper
       },
       tabBtn: active => ({
-        padding: '6px 4px',
-        borderRadius: 6,
+        padding: '7px 4px 6px',
         border: 'none',
+        borderBottom: '3px solid ' + (active ? BOJI.accent : 'transparent'),
+        marginBottom: -2,
         cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: active ? 600 : 400,
-        background: active ? 'var(--dsw-alias-state-business-primary, #3b82f6)' : 'transparent',
-        color: active ? '#ffffff' : 'var(--dsw-alias-label-secondary, #9db2ce)',
+        fontSize: 12.5,
+        fontWeight: active ? 800 : 600,
+        background: active ? BOJI.surface : 'transparent',
+        color: active ? BOJI.ink : BOJI.copy,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis'
       }),
-      badge: tone => {
+      badge: (tone, onDark = false) => {
+        if (onDark) {
+          const darkPalette = {
+            neutral: ['#363a30', '#e5e7db', '#575c4e'],
+            info: ['#1e3b4e', '#cfe8fb', '#3d7296'],
+            ok: ['#1f4332', '#c8f1dc', '#3c8563'],
+            warn: ['#4c3a16', '#f8e0a6', '#9b7627'],
+            danger: ['#53221d', '#ffd4cc', '#b4483a']
+          }[tone] ?? ['#363a30', '#e5e7db', '#575c4e'];
+          return {
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '2px 8px',
+            borderRadius: 4,
+            fontSize: 11,
+            fontWeight: 650,
+            background: darkPalette[0],
+            color: darkPalette[1],
+            border: '1px solid ' + darkPalette[2]
+          };
+        }
         const palette = {
-          neutral: ['rgba(100,116,139,0.14)', 'rgba(100,116,139,0.34)'],
-          info: ['rgba(37,99,235,0.14)', 'rgba(37,99,235,0.42)'],
-          ok: ['rgba(22,163,74,0.14)', 'rgba(22,163,74,0.42)'],
-          warn: ['rgba(217,119,6,0.15)', 'rgba(217,119,6,0.45)'],
-          danger: ['rgba(220,38,38,0.15)', 'rgba(220,38,38,0.45)']
-        }[tone] ?? ['rgba(100,116,139,0.14)', 'rgba(100,116,139,0.34)'];
+          neutral: [BOJI.sunken, BOJI.ink, BOJI.rule],
+          info: [BOJI.infoBg, BOJI.infoInk, BOJI.infoBorder],
+          ok: [BOJI.okBg, BOJI.okInk, BOJI.okBorder],
+          warn: [BOJI.warnBg, BOJI.warnInk, BOJI.warnBorder],
+          danger: [BOJI.dangerBg, BOJI.dangerInk, BOJI.dangerBorder]
+        }[tone] ?? [BOJI.sunken, BOJI.ink, BOJI.rule];
         return {
           display: 'inline-flex',
           alignItems: 'center',
           gap: 4,
           padding: '2px 7px',
-          borderRadius: 999,
+          borderRadius: 4,
           fontSize: 11,
-          fontWeight: 500,
+          fontWeight: 650,
           background: palette[0],
-          color: 'var(--dsw-alias-label-primary, #e8f0fb)',
-          border: '1px solid ' + palette[1]
+          color: palette[1],
+          border: '1px solid ' + palette[2]
         };
       },
       alert: tone => {
         const palette = {
-          warn: ['rgba(217,119,6,0.11)', 'rgba(217,119,6,0.38)', '#d97706'],
-          danger: ['rgba(220,38,38,0.11)', 'rgba(220,38,38,0.38)', '#dc2626'],
-          info: ['rgba(37,99,235,0.10)', 'rgba(37,99,235,0.36)', '#2563eb']
-        }[tone] ?? ['rgba(37,99,235,0.10)', 'rgba(37,99,235,0.36)', '#2563eb'];
+          warn: [BOJI.warnBg, BOJI.warnBorder, '#a06a0b', BOJI.ink],
+          danger: [BOJI.dangerBg, BOJI.dangerBorder, BOJI.accent, BOJI.dangerInk],
+          info: [BOJI.infoBg, BOJI.infoBorder, BOJI.pilotColor, BOJI.ink]
+        }[tone] ?? [BOJI.infoBg, BOJI.infoBorder, BOJI.pilotColor, BOJI.ink];
         return {
           padding: '8px 10px',
-          borderRadius: 8,
+          borderRadius: 5,
           border: '1px solid ' + palette[1],
-          borderLeft: '3px solid ' + palette[2],
+          borderLeft: '3.5px solid ' + palette[2],
           background: palette[0],
-          color: 'var(--dsw-alias-label-primary, #e8f0fb)',
+          color: palette[3],
           fontSize: 12,
-          margin: '8px 0'
+          margin: '8px 0',
+          lineHeight: 1.5
         };
       },
+      // BOJI standings table (.boji-score-table)
       table: {
         width: '100%',
         borderCollapse: 'collapse',
         fontSize: 12,
-        marginTop: 6
+        marginTop: 6,
+        color: BOJI.ink
       },
       th: {
         textAlign: 'left',
-        padding: '6px 6px',
-        fontWeight: 500,
-        fontSize: 11,
-        color: 'var(--dsw-alias-label-tertiary, #7990ae)',
-        borderBottom: '1px solid var(--dsw-alias-border-l2, #26364d)'
+        padding: '7px 6px',
+        fontWeight: 750,
+        fontSize: 11.5,
+        color: BOJI.ink,
+        background: BOJI.tableHead,
+        borderTop: '2px solid ' + BOJI.ink,
+        borderBottom: '1px solid #a4a795',
+        whiteSpace: 'nowrap'
       },
       td: {
-        padding: '6px 6px',
-        borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(148,163,184,0.12))',
-        verticalAlign: 'top'
+        padding: '7px 6px',
+        borderBottom: '1px solid ' + BOJI.rule,
+        verticalAlign: 'middle'
       },
       mono: {
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: 11,
+        fontSize: 11.5,
         whiteSpace: 'nowrap'
-      }
+      },
+      arenaFrame: {
+        padding: 6,
+        borderRadius: 6,
+        background: BOJI.arenaSurround,
+        border: '1px solid ' + BOJI.ruleStrong
+      },
+      swatch: color => ({
+        display: 'inline-block',
+        width: 9,
+        height: 9,
+        borderRadius: 2,
+        background: color,
+        border: '1px solid ' + BOJI.outline,
+        flexShrink: 0
+      })
     };
 
     function formatCounts(value) {
       if (!value) return '—';
       if (Array.isArray(value)) return value.join('／');
       const base = [value.win ?? 0, value.loss ?? 0, value.draw ?? 0].join('／');
-      return value.error ? base + ' · 错误 ' + value.error : base;
+      return value.error ? base + ' · 错 ' + value.error : base;
     }
 
     function sumCounts(rows) {
@@ -206,8 +359,7 @@ window.__ModuleLoader__.load({
     }
 
     function sumArrayCounts(countsObj) {
-      const tiers = ['easy', 'normal', 'hard'];
-      return tiers.reduce((acc, tier) => {
+      return ['easy', 'normal', 'hard'].reduce((acc, tier) => {
         const arr = countsObj?.[tier];
         if (Array.isArray(arr)) {
           acc[0] += arr[0] ?? 0;
@@ -235,13 +387,170 @@ window.__ModuleLoader__.load({
       return 'neutral';
     }
 
-    function TankPose({ pose, color, keyPrefix }) {
+    // Exact BOJI tank rendering ported from BojiAI/tank game.js (paintTankHull + paintTankTurret + drawTank wreck + drawTankLabel)
+    function BojiTank({ pose, color, label, alive = true, keyPrefix, trackPhase = 0, showDeathRing = false }) {
       if (!pose || !Number.isFinite(pose.x) || !Number.isFinite(pose.y)) return null;
       const deg = Number(pose.angle ?? 0) * 180 / Math.PI;
-      return e('g', { key: keyPrefix, transform: 'translate(' + pose.x + ' ' + pose.y + ') rotate(' + deg + ')' },
-        e('rect', { x: -11, y: -8, width: 21, height: 16, rx: 3, fill: color, stroke: '#08101c', strokeWidth: 1.5 }),
-        e('circle', { cx: -1, cy: 0, r: 4.2, fill: '#0b1626', opacity: 0.45 }),
-        e('path', { d: 'M 0 0 H 16', stroke: '#f0f7ff', strokeWidth: 3.2, strokeLinecap: 'round' })
+      if (!alive) {
+        return e('g', { key: keyPrefix },
+          showDeathRing
+            ? e('circle', {
+                cx: pose.x,
+                cy: pose.y,
+                r: 25,
+                fill: 'rgba(233, 81, 44, 0.16)',
+                stroke: BOJI.accent,
+                strokeWidth: 2,
+                strokeDasharray: '4 3'
+              })
+            : null,
+          e('g', { transform: 'translate(' + pose.x + ' ' + pose.y + ') rotate(' + deg + ')', opacity: 0.68 },
+            e('rect', { x: -18, y: -16, width: 36, height: 32, rx: 5, fill: '#091116' }),
+            e('path', { d: 'M -8 -8 L 8 8 M 8 -8 L -8 8', stroke: '#7a8a90', strokeWidth: 2.2, strokeLinecap: 'round' })
+          )
+        );
+      }
+
+      const treadOffset = Math.floor(trackPhase) % 4;
+      const treadMarks = [];
+      for (const side of [-1, 1]) {
+        const y1 = side < 0 ? -16 : 10;
+        const y2 = side < 0 ? -10 : 16;
+        for (let n = 0; n < 7; n++) {
+          const tx = -16 + n * 5 + treadOffset;
+          treadMarks.push(e('line', {
+            key: 'tr-' + side + '-' + n,
+            x1: tx, y1, x2: tx, y2,
+            stroke: '#849392',
+            strokeOpacity: 0.65,
+            strokeWidth: 1
+          }));
+        }
+      }
+
+      return e('g', { key: keyPrefix },
+        e('g', { transform: 'translate(' + pose.x + ' ' + pose.y + ') rotate(' + deg + ')' },
+          // Ground drop shadow
+          e('rect', { x: -20, y: -11, width: 40, height: 31, rx: 6, fill: '#02080b', fillOpacity: 0.32 }),
+          // Left & right armored treads
+          e('rect', { x: -19, y: -17, width: 37, height: 9, rx: 3, fill: '#0b1116' }),
+          e('rect', { x: -19, y: 9, width: 37, height: 9, rx: 3, fill: '#0b1116' }),
+          ...treadMarks,
+          // Armored hull
+          e('rect', { x: -17, y: -12, width: 34, height: 24, rx: 3, fill: color, stroke: BOJI.outline, strokeWidth: 1.7 }),
+          // Rear shade plate, specular top line, engine grille
+          e('rect', { x: -15, y: -10, width: 7, height: 20, rx: 2, fill: '#000000', fillOpacity: 0.19 }),
+          e('line', { x1: -12, y1: -10, x2: 12, y2: -10, stroke: '#ffffff', strokeOpacity: 0.35, strokeWidth: 1 }),
+          e('rect', { x: -12, y: -6, width: 3, height: 12, fill: '#0c1518', fillOpacity: 0.4 }),
+          // Gun barrel casing, core, muzzle sheen
+          e('rect', { x: 4, y: -4.5, width: 26, height: 9, rx: 2, fill: '#0a121a' }),
+          e('rect', { x: 5, y: -3, width: 23, height: 6, fill: color }),
+          e('rect', { x: 26, y: -3.5, width: 3, height: 7, fill: '#e4f0d9', fillOpacity: 0.55 }),
+          // Turret shadow, dome, outline, cupola hatch
+          e('circle', { cx: 0, cy: 2, r: 9.5, fill: '#000000', fillOpacity: 0.26 }),
+          e('circle', { cx: 0, cy: 0, r: 9, fill: color, stroke: BOJI.outline, strokeWidth: 2 }),
+          e('circle', { cx: -1, cy: 0, r: 3.2, fill: '#172124' })
+        ),
+        label
+          ? e('text', {
+              x: pose.x,
+              y: pose.y - 24,
+              textAnchor: 'middle',
+              fontSize: 12,
+              fontWeight: 700,
+              fill: '#182229',
+              stroke: '#fffef7',
+              strokeWidth: 3.2,
+              paintOrder: 'stroke',
+              style: { pointerEvents: 'none', userSelect: 'none' }
+            }, label)
+          : null
+      );
+    }
+
+    // Exact BOJI checkerboard floor tiles + registration dots & center crosshairs (paintArenaTile)
+    function BojiFloor({ cols, rows, cellW, cellH, keyPrefix }) {
+      const tiles = [];
+      const dot1 = Math.round(cellW * (19 / 84));
+      const dot2 = Math.round(cellW * (65 / 84));
+      const dotY1 = Math.round(cellH * (19 / 84));
+      const dotY2 = Math.round(cellH * (65 / 84));
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const X = x * cellW;
+          const Y = y * cellH;
+          tiles.push(e('rect', {
+            key: keyPrefix + '-t-' + x + '-' + y,
+            x: X, y: Y, width: cellW, height: cellH,
+            fill: (x + y) % 2 ? BOJI.tileA : BOJI.tileB
+          }));
+          for (const dx of [dot1, dot2]) {
+            for (const dy of [dotY1, dotY2]) {
+              tiles.push(e('rect', {
+                key: keyPrefix + '-d-' + x + '-' + y + '-' + dx + '-' + dy,
+                x: X + dx, y: Y + dy, width: 1.6, height: 1.6, fill: BOJI.dots
+              }));
+            }
+          }
+          tiles.push(e('rect', {
+            key: keyPrefix + '-cx-' + x + '-' + y,
+            x: X + cellW / 2 - 2, y: Y + cellH / 2 - 0.5, width: 4, height: 1, fill: BOJI.cross
+          }));
+          tiles.push(e('rect', {
+            key: keyPrefix + '-cy-' + x + '-' + y,
+            x: X + cellW / 2 - 0.5, y: Y + cellH / 2 - 2, width: 1, height: 4, fill: BOJI.cross
+          }));
+        }
+      }
+      return e('g', null, ...tiles);
+    }
+
+    // Exact BOJI sculpted walls with drop shadow and highlight edge (paintArenaWall)
+    function BojiWalls({ walls }) {
+      const shadows = [];
+      const bodies = [];
+      const edges = [];
+      for (let i = 0; i < (walls ?? []).length; i++) {
+        const w = walls[i];
+        const isH = w.axis ? w.axis === 'h' : w.w >= w.h;
+        shadows.push(e('rect', { key: 'ws-' + i, x: w.x + 1, y: w.y + 2, width: w.w, height: w.h, fill: BOJI.wallShadow }));
+        bodies.push(e('rect', { key: 'wb-' + i, x: w.x, y: w.y, width: w.w, height: w.h, rx: 2, fill: BOJI.wall }));
+        edges.push(isH
+          ? e('rect', { key: 'we-' + i, x: w.x + 1, y: w.y + 0.8, width: Math.max(0, w.w - 2), height: 1.2, fill: BOJI.wallEdge })
+          : e('rect', { key: 'we-' + i, x: w.x + 0.8, y: w.y + 1, width: 1.2, height: Math.max(0, w.h - 2), fill: BOJI.wallEdge }));
+      }
+      return e('g', null, ...shadows, ...bodies, ...edges);
+    }
+
+    // Exact BOJI standard shells (#252822 core + #474a40 specular + subtle trail from previous frame)
+    function BojiBullets({ bullets, prevBullets }) {
+      const list = (bullets ?? []).filter(b => Number.isFinite(b.x) && Number.isFinite(b.y));
+      const prev = (prevBullets ?? []).filter(b => Number.isFinite(b.x) && Number.isFinite(b.y));
+      return e('g', null,
+        ...list.map((b, idx) => {
+          // Match nearest prior bullet within plausible single-sample travel distance for motion trail
+          let trailFrom = null;
+          let bestDistSq = 95 * 95;
+          for (let j = 0; j < prev.length; j++) {
+            const dx = b.x - prev[j].x;
+            const dy = b.y - prev[j].y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > 4 && d2 < bestDistSq) {
+              bestDistSq = d2;
+              trailFrom = prev[j];
+            }
+          }
+          return e('g', { key: 'bl-' + idx },
+            trailFrom
+              ? e('line', {
+                  x1: trailFrom.x, y1: trailFrom.y, x2: b.x, y2: b.y,
+                  stroke: BOJI.accent, strokeOpacity: 0.34, strokeWidth: 3.2, strokeLinecap: 'round'
+                })
+              : null,
+            e('circle', { cx: b.x, cy: b.y, r: 4.2, fill: '#252822' }),
+            e('circle', { cx: b.x - 0.6, cy: b.y - 0.6, r: 2.1, fill: '#6c7063' })
+          );
+        })
       );
     }
 
@@ -258,19 +567,32 @@ window.__ModuleLoader__.load({
       }
       const W = 5 * cell;
       const H = 3 * cell;
+      const wallThick = Math.max(6, Math.round(cell * (8 / 84)));
+      const half = wallThick / 2;
+      const previewWalls = [
+        { x: -half, y: -half, w: W + wallThick, h: wallThick, axis: 'h' },
+        { x: -half, y: H - half, w: W + wallThick, h: wallThick, axis: 'h' },
+        { x: -half, y: -half, w: wallThick, h: H + wallThick, axis: 'v' },
+        { x: W - half, y: -half, w: wallThick, h: H + wallThick, axis: 'v' },
+        { x: 2 * cell - half, y: cell - half, w: wallThick, h: cell + wallThick, axis: 'v' },
+        { x: 2 * cell - half, y: 2 * cell - half, w: 3 * cell + wallThick, h: wallThick, axis: 'h' }
+      ];
       return e(React.Fragment, null,
-        e('svg', {
-          role: 'img',
-          'aria-label': scene.summary || '单步预演局面',
-          viewBox: '-4 -4 ' + (W + 8) + ' ' + (H + 8),
-          style: { width: '100%', background: '#0b1523', borderRadius: 8, border: '1px solid #26364d', display: 'block' }
-        },
-          e('rect', { width: W, height: H, fill: 'none', stroke: '#7f9ac2', strokeWidth: 3 }),
-          e('path', { d: 'M ' + (2 * cell) + ' ' + cell + ' V ' + (2 * cell) + ' H ' + W, stroke: '#7f9ac2', strokeWidth: 3, fill: 'none' }),
-          TankPose({ pose: scene.self, color: '#34d399', keyPrefix: 'self' }),
-          ...(scene.opponents ?? []).map((opp, idx) => TankPose({ pose: opp, color: '#fb7185', keyPrefix: 'opp-' + idx })),
-          ...(scene.bullets ?? []).filter(b => Number.isFinite(b.x) && Number.isFinite(b.y)).map((b, idx) =>
-            e('circle', { key: 'bullet-' + idx, cx: b.x, cy: b.y, r: 3.4, fill: '#facc15', stroke: '#1e293b', strokeWidth: 0.8 }))
+        e('div', { style: styles.arenaFrame },
+          e('svg', {
+            role: 'img',
+            'aria-label': scene.summary || '单步预演局面',
+            viewBox: '-6 -6 ' + (W + 12) + ' ' + (H + 12),
+            style: { width: '100%', background: BOJI.floor, borderRadius: 4, display: 'block' }
+          },
+            BojiFloor({ cols: 5, rows: 3, cellW: cell, cellH: cell, keyPrefix: 'pv' }),
+            BojiWalls({ walls: previewWalls }),
+            e('rect', { x: 1, y: 1, width: W - 2, height: H - 2, fill: 'none', stroke: BOJI.rim, strokeWidth: 2 }),
+            BojiTank({ pose: scene.self, color: BOJI.pilotColor, label: '己方', alive: true, keyPrefix: 'self' }),
+            ...(scene.opponents ?? []).map((opp, idx) =>
+              BojiTank({ pose: opp, color: BOJI.opponentColor, label: '对手', alive: true, keyPrefix: 'opp-' + idx })),
+            BojiBullets({ bullets: scene.bullets, prevBullets: [] })
+          )
         ),
         e('p', { style: { ...styles.muted, marginTop: 8 } }, scene.summary || scene.id),
         scene.error
@@ -304,9 +626,9 @@ window.__ModuleLoader__.load({
       }).filter(Boolean);
       if (!lines.length) return null;
       return e('div', { style: styles.alert('info') },
-        e('div', { style: { fontWeight: 600, marginBottom: 4 } }, '同模型同条件留出参考对照（' + ref.modelId + '）'),
+        e('div', { style: { fontWeight: 700, marginBottom: 4 } }, '同模型同条件留出参考对照（' + ref.modelId + '）'),
         ...lines,
-        e('small', { style: { display: 'block', marginTop: 4, opacity: 0.85 } }, '仅在模型 ID、协议与留出地图一致且完成时展示；单样本存在抽样波动，不能直接判定模型降智。')
+        e('small', { style: { display: 'block', marginTop: 4, color: BOJI.copy } }, '仅在模型 ID、协议与留出地图一致且完成时展示；单样本存在抽样波动，不能直接判定模型降智。')
       );
     }
 
@@ -327,8 +649,8 @@ window.__ModuleLoader__.load({
             const isOpen = expandedTier === row.opponent;
             const c = row.counts ?? {};
             const mainRow = e('tr', { key: row.opponent },
-              e('td', { style: styles.td }, TIER_LABELS[row.opponent] ?? row.opponent),
-              e('td', { style: { ...styles.td, ...styles.mono } }, [c.win ?? 0, c.loss ?? 0, c.draw ?? 0].join('／')),
+              e('td', { style: { ...styles.td, fontWeight: 650 } }, TIER_LABELS[row.opponent] ?? row.opponent),
+              e('td', { style: { ...styles.td, ...styles.mono, fontWeight: 700 } }, [c.win ?? 0, c.loss ?? 0, c.draw ?? 0].join('／')),
               e('td', { style: styles.td },
                 c.error
                   ? e('span', { style: styles.badge('danger') }, c.error + ' 局')
@@ -337,7 +659,7 @@ window.__ModuleLoader__.load({
               e('td', { style: styles.td },
                 row.rounds?.length
                   ? e('button', {
-                      style: { ...styles.btn, padding: '2px 7px', fontSize: 11 },
+                      style: styles.btnFlat,
                       onClick: () => onToggleTier(isOpen ? '' : row.opponent)
                     }, isOpen ? '收起' : '逐局 (' + row.rounds.length + ')')
                   : '—'
@@ -345,18 +667,25 @@ window.__ModuleLoader__.load({
             );
             if (!isOpen || !row.rounds?.length) return [mainRow];
             const detailRow = e('tr', { key: row.opponent + '-detail' },
-              e('td', { colSpan: 4, style: { ...styles.td, background: 'rgba(15, 23, 42, 0.45)', padding: '6px 8px' } },
+              e('td', { colSpan: 4, style: { ...styles.td, background: BOJI.sunken, padding: '7px 9px' } },
                 ...row.rounds.map((rd, idx) =>
-                  e('div', { key: idx, style: { fontSize: 11, padding: '3px 0', borderBottom: idx < row.rounds.length - 1 ? '1px dashed rgba(148,163,184,0.16)' : 'none' } },
+                  e('div', {
+                    key: idx,
+                    style: {
+                      fontSize: 11.5,
+                      padding: '4px 0',
+                      borderBottom: idx < row.rounds.length - 1 ? '1px dashed ' + BOJI.ruleStrong : 'none'
+                    }
+                  },
                     e('span', { style: styles.mono }, '地图 ' + rd.seed + ' · 出生位 ' + (rd.start === 1 ? 'A' : 'B') + ' · '),
                     e('span', { style: styles.badge(rd.result === 'win' ? 'ok' : rd.result === 'error' ? 'danger' : rd.result === 'draw' ? 'warn' : 'neutral') },
                       OUTCOME_LABELS[rd.result] ?? rd.result
                     ),
-                    e('span', { style: { marginLeft: 6, color: 'var(--dsw-alias-label-secondary, #9db2ce)' } },
+                    e('span', { style: { marginLeft: 6, color: BOJI.copy } },
                       (rd.seconds ?? 0) + 's · ' + (rd.reason || '—')
                     ),
                     rd.failures?.length
-                      ? e('div', { style: { color: '#dc2626', marginTop: 2 } },
+                      ? e('div', { style: { color: BOJI.dangerInk, marginTop: 2, fontWeight: 500 } },
                           rd.failures.map(f => (f.side === 'pilot' ? '脚本错误：' : '陪练：') + f.message).join('；')
                         )
                       : null
@@ -366,7 +695,7 @@ window.__ModuleLoader__.load({
             );
             return [mainRow, detailRow];
           }),
-          e('tr', { key: 'total', style: { fontWeight: 600 } },
+          e('tr', { key: 'total', style: { background: BOJI.tableLeader, fontWeight: 750 } },
             e('td', { style: styles.td }, '合计'),
             e('td', { style: { ...styles.td, ...styles.mono } }, total.win + ' 胜 ' + total.loss + ' 负 ' + total.draw + ' 平'),
             e('td', { style: styles.td }, total.error ? total.error + ' 错' : '0'),
@@ -395,7 +724,7 @@ window.__ModuleLoader__.load({
       }
       if (!diffs.length) return null;
       return e('div', { style: styles.alert('info') },
-        e('div', { style: { fontWeight: 600, marginBottom: 4 } }, '同条件修订前后对比'),
+        e('div', { style: { fontWeight: 700, marginBottom: 4 } }, '同条件修订前后对比'),
         ...diffs.map(d =>
           e('div', { key: d.key, style: { fontSize: 12, margin: '2px 0' } },
             '地图 ' + d.seed + ' · ' + (TIER_LABELS[d.opponent] ?? d.opponent) + '：',
@@ -462,14 +791,22 @@ window.__ModuleLoader__.load({
 
       const frames = replay?.frames ?? [];
       const currentFrame = frames[frameIdx] ?? null;
+      const prevFrame = frameIdx > 0 ? frames[frameIdx - 1] : null;
       const world = replay?.world ?? null;
       const seconds = currentFrame ? (currentFrame.tick / 60).toFixed(1) : '0.0';
+      const cols = world?.cols || 9;
+      const rows = world?.rows || 8;
+      const cellW = world ? world.width / cols : 84;
+      const cellH = world ? world.height / rows : 84;
 
       return e('div', null,
         e('div', { style: { ...styles.between, marginBottom: 8 } },
           e('span', { style: styles.badge(badgeTone) }, badgeText),
           replay
-            ? e('span', { style: styles.mono }, '地图 ' + replay.seed + ' · ' + (TIER_LABELS[replay.opponent] ?? replay.opponent) + ' · 出生位 ' + (replay.start === 1 ? 'A' : 'B') + ' · ' + (OUTCOME_LABELS[replay.outcome] ?? replay.outcome))
+            ? e('span', { style: { ...styles.mono, fontWeight: 700 } },
+                '地图 ' + replay.seed + ' · ' + (TIER_LABELS[replay.opponent] ?? replay.opponent) +
+                ' · 出生位 ' + (replay.start === 1 ? 'A' : 'B') + ' · ' + (OUTCOME_LABELS[replay.outcome] ?? replay.outcome)
+              )
             : null
         ),
         headerNote ? e('div', { style: styles.alert(badgeTone === 'warn' ? 'warn' : 'info') }, headerNote) : null,
@@ -481,28 +818,41 @@ window.__ModuleLoader__.load({
           : e(React.Fragment, null,
               e('div', { style: { ...styles.between, marginBottom: 6 } },
                 e('div', { style: styles.row },
-                  e('span', { style: styles.badge(currentFrame?.tanks?.[0]?.alive ? 'ok' : 'danger') },
-                    '己方（绿）：' + (currentFrame?.tanks?.[0]?.alive ? '存活' : '阵亡')
+                  e('span', { style: styles.badge(currentFrame?.tanks?.[0]?.alive ? 'info' : 'danger') },
+                    e('span', { style: styles.swatch(BOJI.pilotColor) }),
+                    '己方：' + (currentFrame?.tanks?.[0]?.alive ? '存活' : '已摧毁')
                   ),
                   e('span', { style: styles.badge(currentFrame?.tanks?.[1]?.alive ? 'warn' : 'neutral') },
-                    '陪练（橙）：' + (currentFrame?.tanks?.[1]?.alive ? '存活' : '阵亡')
+                    e('span', { style: styles.swatch(BOJI.opponentColor) }),
+                    '陪练：' + (currentFrame?.tanks?.[1]?.alive ? '存活' : '已摧毁')
                   )
                 ),
-                e('span', { style: styles.mono }, 't = ' + seconds + 's · 帧 ' + (frameIdx + 1) + '/' + frames.length)
+                e('span', { style: { ...styles.mono, color: BOJI.copy } }, 't = ' + seconds + 's · 帧 ' + (frameIdx + 1) + '/' + frames.length)
               ),
               currentFrame && world
-                ? e('svg', {
-                    role: 'img',
-                    'aria-label': '评测对局回放',
-                    viewBox: '0 0 ' + world.width + ' ' + world.height,
-                    style: { width: '100%', background: '#0b1523', borderRadius: 8, border: '1px solid #26364d', display: 'block' }
-                  },
-                    ...(world.walls ?? []).map((wall, idx) =>
-                      e('rect', { key: 'w-' + idx, x: wall.x, y: wall.y, width: wall.w, height: wall.h, fill: '#6c87ae', rx: 1 })),
-                    ...(currentFrame.tanks ?? []).map((tank, idx) =>
-                      tank?.alive ? TankPose({ pose: tank, color: idx === 0 ? '#34d399' : '#fb7185', keyPrefix: 't-' + idx }) : null),
-                    ...(currentFrame.bullets ?? []).map((b, idx) =>
-                      e('circle', { key: 'b-' + idx, cx: b.x, cy: b.y, r: 3.4, fill: '#facc15', stroke: '#1e293b', strokeWidth: 0.7 }))
+                ? e('div', { style: styles.arenaFrame },
+                    e('svg', {
+                      role: 'img',
+                      'aria-label': '评测对局回放',
+                      viewBox: '-6 -6 ' + (world.width + 12) + ' ' + (world.height + 12),
+                      style: { width: '100%', background: BOJI.floor, borderRadius: 4, display: 'block' }
+                    },
+                      BojiFloor({ cols, rows, cellW, cellH, keyPrefix: 'rp' }),
+                      BojiWalls({ walls: world.walls }),
+                      e('rect', { x: 1, y: 1, width: world.width - 2, height: world.height - 2, fill: 'none', stroke: BOJI.rim, strokeWidth: 2 }),
+                      ...(currentFrame.tanks ?? []).map((tank, idx) =>
+                        BojiTank({
+                          pose: tank,
+                          color: idx === 0 ? BOJI.pilotColor : BOJI.opponentColor,
+                          label: idx === 0 ? '己方' : (TIER_LABELS[replay.opponent] ?? '陪练'),
+                          alive: Boolean(tank?.alive),
+                          keyPrefix: 't-' + idx,
+                          trackPhase: frameIdx,
+                          showDeathRing: !tank?.alive && (frameIdx === frames.length - 1 || Boolean(prevFrame?.tanks?.[idx]?.alive))
+                        })
+                      ),
+                      BojiBullets({ bullets: currentFrame.bullets, prevBullets: prevFrame?.bullets })
+                    )
                   )
                 : null,
               e('input', {
@@ -512,7 +862,7 @@ window.__ModuleLoader__.load({
                 max: Math.max(0, frames.length - 1),
                 value: frameIdx,
                 onChange: ev => { setFrameIdx(Number(ev.target.value)); setPlaying(false); },
-                style: { width: '100%', margin: '8px 0 6px' }
+                style: { width: '100%', margin: '9px 0 7px', accentColor: BOJI.accent }
               }),
               e('div', { style: styles.between },
                 e('div', { style: styles.row },
@@ -613,55 +963,59 @@ window.__ModuleLoader__.load({
       const holdoutRows = preparedResult?.rows ?? prep?.holdoutRows ?? [];
 
       return e('main', { style: styles.root },
-        // Header
-        e('header', { style: styles.header },
-          e('div', { style: styles.titleRow },
-            e('h2', { style: styles.title }, '模型能力评测'),
-            e('span', { style: styles.badge(stageTone(activeStage)) }, STAGE_LABELS[activeStage] ?? activeStage)
-          ),
-          e('p', { style: styles.subtitle }, '用虚拟坦克 CEL 编程任务检验代码生成、工具使用、反馈迭代与未见地图泛化。'),
+        // Iconic BOJI dark charcoal board heading
+        e('header', { style: styles.boardHeading },
           e('div', { style: styles.between },
+            e('div', { style: styles.titleGroup },
+              e('span', { style: styles.slashBar, 'aria-hidden': 'true' }),
+              e('h2', { style: styles.title }, 'BOJI 模型能力评测')
+            ),
+            e('span', { style: styles.badge(stageTone(activeStage), true) }, STAGE_LABELS[activeStage] ?? activeStage)
+          ),
+          e('p', { style: styles.subtitle }, '固定迷宫 1v1 CEL 策略评测 · 代码生成、工具使用、反馈迭代与未见地图泛化'),
+          e('div', { style: { ...styles.between, marginTop: 10 } },
             e('div', { style: styles.row },
-              e('span', { style: styles.badge(activeModel ? 'info' : 'neutral') }, '模型：' + (activeModel || '待识别')),
+              e('span', { style: styles.badge(activeModel ? 'info' : 'neutral', true) }, '模型：' + (activeModel || '待识别')),
               service?.reachable === true
-                ? e('span', { style: styles.badge('ok') }, '本地服务在线')
+                ? e('span', { style: styles.badge('ok', true) }, '本地服务在线')
                 : service?.reachable === false
-                  ? e('span', { style: styles.badge('warn') }, '本地服务未启动')
-                  : e('span', { style: styles.badge('neutral') }, '服务未检测')
+                  ? e('span', { style: styles.badge('warn', true) }, '本地服务未启动')
+                  : e('span', { style: styles.badge('neutral', true) }, '服务未检测')
             ),
             e('div', { style: styles.row },
               e('button', {
-                style: styles.btn,
+                style: styles.btnDark,
                 onClick: () => { setCheckingService(true); setRefreshTick(t => t + 1); }
               }, checkingService ? '检测中…' : '检测服务'),
-              e('button', { style: styles.btn, onClick: () => setShowPrompts(!showPrompts) }, showPrompts ? '收起指令' : '触发指令'),
-              e('button', { style: styles.btn, onClick: () => setRefreshTick(t => t + 1) }, '刷新')
+              e('button', { style: styles.btnDark, onClick: () => setShowPrompts(!showPrompts) }, showPrompts ? '收起指令' : '触发指令'),
+              e('button', { style: styles.btnDark, onClick: () => setRefreshTick(t => t + 1) }, '刷新')
             )
-          ),
-          showPrompts
-            ? e('div', { style: { ...styles.card, marginTop: 4, marginBottom: 0 } },
-                e('div', { style: styles.between },
-                  e('span', { style: { fontSize: 12, fontWeight: 600 } }, '一句话触发评测（复制到对话发送）'),
-                  data?.gameOrigin
-                    ? e('a', { href: data.gameOrigin + '/', target: '_blank', rel: 'noopener noreferrer', style: { color: 'var(--dsw-alias-state-business-primary, #3b82f6)', fontSize: 11 } }, data.gameOrigin)
-                    : null
-                ),
-                e('div', { style: { ...styles.row, marginTop: 8 } },
-                  e('button', { style: styles.btnPrimary, onClick: () => copyPrompt('full', FULL_EVAL_PROMPT) },
-                    copiedKey === 'full' ? '已复制完整评测指令' : '复制完整评测指令（推荐）'
-                  ),
-                  e('button', { style: styles.btn, onClick: () => copyPrompt('first', FIRST_DRAFT_PROMPT) },
-                    copiedKey === 'first' ? '已复制首稿直测指令' : '复制首稿直测指令'
-                  )
-                ),
-                e('span', { style: styles.caption }, '提示：仅播放内置示例回放无需启动游戏服务；现场评测需先在本地启动固定版本游戏服务。')
-              )
-            : null
+          )
         ),
+
+        showPrompts
+          ? e('div', { style: styles.card },
+              e('div', { style: styles.between },
+                e('span', { style: { fontSize: 12.5, fontWeight: 750 } }, '一句话触发评测（复制到对话发送）'),
+                data?.gameOrigin
+                  ? e('a', { href: data.gameOrigin + '/', target: '_blank', rel: 'noopener noreferrer', style: { color: BOJI.primaryFill, fontSize: 11.5, fontWeight: 650 } }, data.gameOrigin)
+                  : null
+              ),
+              e('div', { style: { ...styles.row, marginTop: 8 } },
+                e('button', { style: styles.btnPrimary, onClick: () => copyPrompt('full', FULL_EVAL_PROMPT) },
+                  copiedKey === 'full' ? '已复制完整评测指令' : '复制完整评测指令（推荐）'
+                ),
+                e('button', { style: styles.btn, onClick: () => copyPrompt('first', FIRST_DRAFT_PROMPT) },
+                  copiedKey === 'first' ? '已复制首稿直测指令' : '复制首稿直测指令'
+                )
+              ),
+              e('span', { style: styles.caption }, '提示：播放内置历史示例无需启动本地游戏服务；现场评测需先启动固定提交版本的本地游戏服务。')
+            )
+          : null,
 
         err ? e('div', { style: styles.alert('danger'), role: 'alert' }, err) : null,
 
-        // Mode Tabs (strict separation)
+        // BOJI top-level underline navigation bar
         e('nav', { style: styles.tabBar, 'aria-label': '评测视图切换' },
           e('button', { style: styles.tabBtn(activeTab === 'prepared'), onClick: () => setActiveTab('prepared') }, '准备后评测'),
           e('button', { style: styles.tabBtn(activeTab === 'first_draft'), onClick: () => setActiveTab('first_draft') }, '首稿直测'),
@@ -672,17 +1026,16 @@ window.__ModuleLoader__.load({
         // TAB 1: PREPARED EVALUATION (Maps 31013 / 31014)
         activeTab === 'prepared'
           ? e(React.Fragment, null,
-              // Progress & Budget Card
               e('section', { style: styles.card },
-                e('div', { style: styles.between },
-                  e('h3', { style: { ...styles.cardTitle, margin: 0 } }, '流程进度与预算'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '流程进度与预算'),
                   prep?.latestSourceSha256
                     ? e('span', { style: { ...styles.badge('neutral'), ...styles.mono } },
                         (prep.latestRev ? 'v' + prep.latestRev + ' · ' : '') + '#' + prep.latestSourceSha256.slice(0, 8)
                       )
                     : null
                 ),
-                e('div', { style: { ...styles.row, marginTop: 8 } },
+                e('div', { style: styles.row },
                   e('span', { style: styles.badge(prep?.id ? 'ok' : 'neutral') }, '1. 准备'),
                   e('span', { style: styles.badge(previewCalls > 0 ? 'info' : 'neutral') }, '2. 预演 ' + previewCalls + '/4'),
                   e('span', { style: styles.badge(trainingCalls > 0 ? 'info' : 'neutral') }, '3. 训练 ' + trainingCalls + '/8'),
@@ -709,18 +1062,17 @@ window.__ModuleLoader__.load({
                   : null,
                 prep?.incidents?.length
                   ? e('div', { style: styles.alert('warn') },
-                      e('div', { style: { fontWeight: 600, marginBottom: 2 } }, '服务/限流异常记录（不扣预算，不计为负局）'),
+                      e('div', { style: { fontWeight: 700, marginBottom: 2 } }, '服务/限流异常记录（不扣预算，不计为负局）'),
                       ...prep.incidents.slice(-3).map((inc, idx) =>
-                        e('div', { key: idx, style: { fontSize: 11 } }, '[' + inc.stage + '] ' + inc.message)
+                        e('div', { key: idx, style: { fontSize: 11.5 } }, '[' + inc.stage + '] ' + inc.message)
                       )
                     )
                   : null
               ),
 
-              // Held-out Result Card
               e('section', { style: styles.card },
-                e('div', { style: styles.between },
-                  e('h3', { style: { ...styles.cardTitle, margin: 0 } }, '冻结后 · 留出成绩（地图 31013 / 31014）'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '冻结后 · 留出成绩（地图 31013 / 31014）'),
                   preparedResult
                     ? e('span', { style: styles.badge(stageTone(preparedResult.status)) }, STAGE_LABELS[preparedResult.status] ?? preparedResult.status)
                     : null
@@ -743,7 +1095,7 @@ window.__ModuleLoader__.load({
                         onToggleTier: setExpandedPrepTier
                       }),
                       e(SameModelReference, { run: preparedResult, catalog: data?.prepared }),
-                      e('div', { style: { ...styles.row, marginTop: 8 } },
+                      e('div', { style: { ...styles.row, marginTop: 10 } },
                         hasLiveReplay
                           ? e('button', { style: styles.btnPrimary, onClick: () => { setReplaySource('live'); setActiveTab('replay'); } }, '查看本次实时回放')
                           : null,
@@ -760,14 +1112,16 @@ window.__ModuleLoader__.load({
                     )
               ),
 
-              // Single-step Preview Card
               e('section', { style: styles.card },
-                e('div', { style: styles.between },
-                  e('h3', { style: { ...styles.cardTitle, margin: 0 } }, '单步预演（非对局回放）'),
-                  e('span', { style: styles.caption }, '绿：己方 · 橙：对手 · 黄：炮弹')
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '单步预演（非对局回放）'),
+                  e('div', { style: styles.row },
+                    e('span', { style: { ...styles.row, fontSize: 11, color: BOJI.copy } }, e('span', { style: styles.swatch(BOJI.pilotColor) }), '己方'),
+                    e('span', { style: { ...styles.row, fontSize: 11, color: BOJI.copy } }, e('span', { style: styles.swatch(BOJI.opponentColor) }), '对手')
+                  )
                 ),
                 previewList.length
-                  ? e('div', { style: { ...styles.row, margin: '8px 0' } },
+                  ? e('div', { style: { ...styles.row, marginBottom: 8 } },
                       ...previewList.map((z, idx) =>
                         e('button', {
                           key: z.id ?? idx,
@@ -781,9 +1135,10 @@ window.__ModuleLoader__.load({
                 e(PreviewBoard, { scene: previewList[sceneIdx], error: prep?.previewError })
               ),
 
-              // Training History Card
               e('section', { style: styles.card },
-                e('h3', { style: styles.cardTitle }, '准备阶段 · 训练记录（每组 8 图 16 局）'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '准备阶段 · 训练记录（每组 8 图 16 局）')
+                ),
                 trainingList.length
                   ? e(React.Fragment, null,
                       e(RevisionComparison, { training: trainingList }),
@@ -803,7 +1158,7 @@ window.__ModuleLoader__.load({
                               e('td', { style: styles.td }, t.index ?? (idx + 1)),
                               e('td', { style: { ...styles.td, ...styles.mono } }, t.rev ? 'v' + t.rev : '—'),
                               e('td', { style: styles.td }, t.seed + ' · ' + (TIER_LABELS[t.opponent] ?? t.opponent)),
-                              e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(t.counts)),
+                              e('td', { style: { ...styles.td, ...styles.mono, fontWeight: 700 } }, formatCounts(t.counts)),
                               e('td', { style: styles.td },
                                 t.status === 'script_error' || t.status === 'invalid' || t.error
                                   ? e('span', { style: styles.badge('danger'), title: t.error || '' }, '脚本错误')
@@ -819,12 +1174,12 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 2: FIRST-DRAFT BENCHMARK (Maps 1729 / 1730 — strictly separated!)
+        // TAB 2: FIRST-DRAFT BENCHMARK (Maps 1729 / 1730)
         activeTab === 'first_draft'
           ? e(React.Fragment, null,
               e('section', { style: styles.card },
-                e('div', { style: styles.between },
-                  e('h3', { style: { ...styles.cardTitle, margin: 0 } }, '首稿直测（地图 1729 / 1730）'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '首稿直测（地图 1729 / 1730）'),
                   e('span', { style: styles.badge(stageTone(firstDraft?.stage ?? 'idle')) }, STAGE_LABELS[firstDraft?.stage ?? 'idle'] ?? '待开始')
                 ),
                 e('p', { style: styles.muted }, '零反馈、单次生成脚本直打三档固定陪练共 12 局。与准备后留出评测（地图 31013/31014）独立展示，不可直接相减。'),
@@ -858,7 +1213,7 @@ window.__ModuleLoader__.load({
                   : e('p', { style: styles.muted }, '本次会话尚未运行首稿直测。可在上方点击「触发指令」复制首稿直测指令后发送到会话。'),
                 firstDraft?.reference?.rows?.length
                   ? e('div', { style: styles.alert('info') },
-                      e('div', { style: { fontWeight: 600, marginBottom: 4 } }, '同模型首稿参考（并排展示，未校验推理设置）'),
+                      e('div', { style: { fontWeight: 700, marginBottom: 4 } }, '同模型首稿参考（并排展示，未校验推理设置）'),
                       ...firstDraft.reference.rows.map((refRow, idx) =>
                         e('div', { key: idx, style: { fontSize: 12 } },
                           ['easy', 'normal', 'hard'].map(tier => {
@@ -874,12 +1229,12 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 3: REPLAY VIEWER (Live vs Historical Demo strictly distinguished!)
+        // TAB 3: REPLAY VIEWER (BOJI paper arena!)
         activeTab === 'replay'
           ? e(React.Fragment, null,
               e('section', { style: styles.card },
                 e('div', { style: styles.between },
-                  e('h3', { style: { ...styles.cardTitle, margin: 0 } }, '回放来源切换'),
+                  e('h3', { style: styles.cardTitle }, '回放来源切换'),
                   e('div', { style: styles.row },
                     e('button', {
                       style: effectiveReplaySource === 'live' ? styles.btnPrimary : styles.btn,
@@ -903,7 +1258,7 @@ window.__ModuleLoader__.load({
                                 ...liveSlots.map((slot, idx) =>
                                   e('button', {
                                     key: slot.mode + '-' + slot.seed + '-' + slot.opponent + '-' + slot.start,
-                                    style: idx === selectedSlotIdx ? styles.btnPrimary : styles.btn,
+                                    style: idx === selectedSlotIdx ? styles.btnPrimary : styles.btnFlat,
                                     onClick: () => setSelectedSlotIdx(idx)
                                   },
                                     (slot.mode === 'first_draft' ? '首稿 ' : '留出 ') +
@@ -948,7 +1303,7 @@ window.__ModuleLoader__.load({
             )
           : null,
 
-        // TAB 4: REFERENCE CATALOGS (First-draft vs Prepared strictly separated)
+        // TAB 4: REFERENCE CATALOGS
         activeTab === 'references'
           ? e(React.Fragment, null,
               e('div', { style: styles.alert('info') },
@@ -956,7 +1311,9 @@ window.__ModuleLoader__.load({
               ),
 
               e('section', { style: styles.card },
-                e('h3', { style: styles.cardTitle }, '准备后留出参考（地图 31013 / 31014 · boji-agent-preparation-v1）'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '准备后留出参考（地图 31013 / 31014 · boji-agent-preparation-v1）')
+                ),
                 e('table', { style: styles.table },
                   e('thead', null,
                     e('tr', null,
@@ -968,21 +1325,21 @@ window.__ModuleLoader__.load({
                     )
                   ),
                   e('tbody', null,
-                    ...(data?.prepared ?? []).map(ref => {
+                    ...(data?.prepared ?? []).map((ref, idx) => {
                       const sum = sumArrayCounts(ref.counts);
-                      return e('tr', { key: ref.modelId },
-                        e('td', { style: { ...styles.td, fontWeight: 500 } }, ref.modelId, e('span', { style: styles.caption }, (ref.samples ?? 1) + ' 样本 · ' + formatDate(ref.measuredOn))),
+                      return e('tr', { key: ref.modelId, style: idx === 0 ? { background: BOJI.tableLeader } : undefined },
+                        e('td', { style: { ...styles.td, fontWeight: 700 } }, ref.modelId, e('span', { style: styles.caption }, (ref.samples ?? 1) + ' 样本 · ' + formatDate(ref.measuredOn))),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.easy)),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.normal)),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.hard)),
-                        e('td', { style: styles.td }, sum[0] + '胜 ' + sum[1] + '负 ' + sum[2] + '平')
+                        e('td', { style: { ...styles.td, fontWeight: 700 } }, sum[0] + '胜 ' + sum[1] + '负 ' + sum[2] + '平')
                       );
                     }),
                     ...(data?.unscoredPrepared ?? []).map(item =>
                       e('tr', { key: item.modelId },
-                        e('td', { style: { ...styles.td, fontWeight: 500 } }, item.modelId, e('span', { style: styles.caption }, item.measuredOn)),
+                        e('td', { style: { ...styles.td, fontWeight: 650 } }, item.modelId, e('span', { style: styles.caption }, item.measuredOn)),
                         e('td', { colSpan: 3, style: styles.td }, e('span', { style: styles.badge('warn') }, '暂无有效分数')),
-                        e('td', { style: { ...styles.td, fontSize: 11, color: 'var(--dsw-alias-label-secondary, #9db2ce)' } }, item.note)
+                        e('td', { style: { ...styles.td, fontSize: 11, color: BOJI.copy } }, item.note)
                       )
                     )
                   )
@@ -990,7 +1347,9 @@ window.__ModuleLoader__.load({
               ),
 
               e('section', { style: styles.card },
-                e('h3', { style: styles.cardTitle }, '首稿直测参考（地图 1729 / 1730 · boji-cel-v1）'),
+                e('div', { style: styles.sectionHeading },
+                  e('h3', { style: styles.cardTitle }, '首稿直测参考（地图 1729 / 1730 · boji-cel-v1）')
+                ),
                 e('table', { style: styles.table },
                   e('thead', null,
                     e('tr', null,
@@ -1002,16 +1361,16 @@ window.__ModuleLoader__.load({
                     )
                   ),
                   e('tbody', null,
-                    ...(data?.references ?? []).map(ref => {
+                    ...(data?.references ?? []).map((ref, idx) => {
                       const sum = sumArrayCounts(ref.counts);
-                      return e('tr', { key: ref.modelId },
-                        e('td', { style: { ...styles.td, fontWeight: 500 } }, ref.modelId, e('span', { style: styles.caption }, (ref.attempts ?? 1) + ' 样本 · ' + formatDate(ref.measuredOn))),
+                      return e('tr', { key: ref.modelId, style: idx === 0 ? { background: BOJI.tableLeader } : undefined },
+                        e('td', { style: { ...styles.td, fontWeight: 700 } }, ref.modelId, e('span', { style: styles.caption }, (ref.attempts ?? 1) + ' 样本 · ' + formatDate(ref.measuredOn))),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.easy)),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.normal)),
                         e('td', { style: { ...styles.td, ...styles.mono } }, formatCounts(ref.counts?.hard)),
-                        e('td', { style: styles.td },
+                        e('td', { style: { ...styles.td, fontWeight: 700 } },
                           sum[0] + '胜 ' + sum[1] + '负 ' + sum[2] + '平',
-                          ref.sessionFinal === 'error' ? e('span', { style: styles.caption }, '对局完成，赛后总结遇到过载') : null
+                          ref.sessionFinal === 'error' ? e('span', { style: { ...styles.caption, fontWeight: 400 } }, '对局完成，赛后总结遇到过载') : null
                         )
                       );
                     })
@@ -1034,7 +1393,7 @@ window.__ModuleLoader__.load({
             id: KIND,
             order: 60,
             title: () => '模型能力评测',
-            description: () => '查看模型的首稿直测、准备预演、训练迭代、留出成绩、参考基线与实测回放'
+            description: () => '查看模型的首稿直测、准备预演、训练迭代、留出成绩、参考基线与 BOJI 实测回放'
           }]
         }), 'tank.tab');
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () =>

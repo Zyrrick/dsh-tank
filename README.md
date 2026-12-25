@@ -18,14 +18,14 @@ npm install -g @deepseek-ai/dsh@0.2.3-alpha.3
 
 ```sh
 npm pack
-dsh plugin --profile web add "$PWD/dsh-tank-0.4.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-tank-0.4.1.tgz"
 dsh web
 ```
 
 > **从旧版 `.tgz` 升级**：先移除旧版再安装新版，避免旧压缩包路径失效或工具残留：
 > ```sh
 > dsh plugin --profile web remove dsh-tank
-> dsh plugin --profile web add "$PWD/dsh-tank-0.4.0.tgz"
+> dsh plugin --profile web add "$PWD/dsh-tank-0.4.1.tgz"
 > ```
 
 打开 DSH Web 后，展开右侧边栏进入 **「模型能力评测」**：

@@ -1,6 +1,6 @@
 {
   "name": "dsh-tank",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Model capability evaluation in DeepSeek Harness: CEL generation, tool use, revision from execution feedback and held-out performance",
   "private": true,
   "license": "MIT",
